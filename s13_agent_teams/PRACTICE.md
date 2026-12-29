@@ -1,6 +1,6 @@
 # s13 Practice: What Each Command Does
 
-A short overview of every `./run_s13.sh` command: what the script does, what you do, and what you learn. The most useful part is [Each command, step by step](#each-command-step-by-step): who types what, and what happens next. It also explains [how the script works](#how-the-script-works). For the step-by-step instructions, see [Part 3 of the study guide](GUIDE.md#part-3-practice).
+A short overview of every `./run_s13.sh` command: what the script does, what you do, and what you learn. The most useful part is [Each command, step by step](#each-command-step-by-step): who types what, and what happens next. It also explains [how to verify the result](#how-to-verify-the-result) and [how the script works](#how-the-script-works). For the step-by-step instructions, see [Part 3 of the study guide](GUIDE.md#part-3-practice).
 
 There are two groups:
 
@@ -151,6 +151,58 @@ You type only the command. The program does everything in a fixed order and exit
 | `4` | 1. alice tries to write a file and is blocked. 2. She submits a plan. 3. She tries again and is still blocked. 4. The program approves the plan. 5. She tries again and the file is written |
 | `5` | 1. Creates a git repo and a worktree for bob's task. 2. bob writes a file, which lands in the worktree. 3. The program tries to remove the worktree: refused, because the task is not done. 4. It completes the task and tries again: refused, because a file is not committed. 5. It forces the removal, which works |
 | `7` | Runs one test and prints `OK` |
+
+## How to verify the result
+
+Check the summary, the files, the code, and the log. The summary alone is not proof: `completed` only means that an agent said the task was done.
+
+### 1. Read the summary
+
+It is printed after you type `q`. Every task should be `completed`. For example, in 6b:
+
+```text
+Task: Write calc.py - completed (alice)
+Task: Write convert.py - completed (bob)
+```
+
+### 2. Look at the files
+
+Go to the newest demo directory:
+
+```bash
+cd "$(ls -d ~/s13-demos/*/ | tail -1)"
+ls
+cat .tasks/*.json     # status, owner and dependencies of each task
+```
+
+If there is no `.tasks` directory, no task was created in that run.
+
+### 3. Run the code
+
+Run these inside the demo directory:
+
+| Command | How to check | Expected result |
+|---|---|---|
+| `6a` | `python3 hello.py` | `Hello from alice` |
+| `6b` | `python3 -c "from calc import *; print(add(2,3), subtract(5,2))"` | `5 3` |
+| `6b` | `python3 -c "from convert import *; print(km_to_miles(10))"` | About `6.21` |
+| `6b` | `cat USAGE.md` | One example for each function |
+| `6c` | `python3 -c "from greet import *; print(greet('Sam'))"` | A greeting. The text can vary, and an extra `None` is fine |
+| Full demo | `python3 -m unittest -v` | `OK` |
+
+If the full demo says `Ran 0 tests`, the names of the test files probably do not start with `test`. Run `ls`, then give the name directly, such as `python3 -m unittest calc_test`.
+
+### 4. Check the team behavior in the log
+
+This is the real point of the lesson:
+
+- **6a:** `[wake: ...]` appears although you typed nothing, and `[all teammates shut down]` appears at the end.
+- **6b:** `[idle] ... claimed ...: Write USAGE.md` appears after `[unblocked]`.
+- **6c:** `greet.py` is written only after `Plan approved.`
+
+### Verify the offline exercises
+
+They run in a temporary directory, so no files are left to check. Compare the output with [the steps of each exercise](#run_s13sh-3-en-and-the-other-offline-exercises). Exercise 7 should print `OK`.
 
 ## How the script works
 
