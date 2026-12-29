@@ -452,6 +452,8 @@ The functions above share a few global variables. Look them up here:
 
 Exercises 1 to 5 and 7 run offline: no API key, no cost, and all data stays in a temporary directory. Exercise 6 uses Claude Haiku 5.5, so it needs `.env` and a little credit.
 
+For a one-page overview of what each command does, see [PRACTICE.md](PRACTICE.md).
+
 ### What order should I follow?
 
 Finish Part 2, then work through this list and tick each item when you are done. The stage in parentheses is the part of the [code reading path](#28-code-reading-path) to review first:
