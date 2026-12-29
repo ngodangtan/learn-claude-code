@@ -11,7 +11,7 @@ There are two groups:
 
 ## Each command, step by step
 
-**The script never types a prompt for you.** In the labs it only *prints* the prompts. You copy one, paste it after `s13 >>`, and press Enter. In the offline exercises there is nothing to type at all.
+**The script never types a prompt for you.** In the labs it only *prints* the prompts. You copy one, paste it after `s13 >>`, and press Enter. In the offline exercises there is nothing to type at all. See [Where do the prompts come from?](#where-do-the-prompts-come-from)
 
 In the tables below, `task_xxxx` stands for the real task ID that the script prints on your screen.
 
@@ -197,6 +197,32 @@ Example: `./run_s13.sh 6a`
 ### Path 3: the full demo
 
 `./run_s13.sh` also creates a new demo directory, but it starts `demo_log.py` instead of `lab_runner.py`. You still get the explanations and the summary. There are no ready-made tasks and no request limit: Lead plans the work itself, and you decide when to stop.
+
+### Where do the prompts come from?
+
+The prompts are fixed text, written in advance. No AI makes them up when you run the script, and the script does not send them. Lead receives a prompt only after you paste it and press Enter.
+
+| Command | Where the prompts are written |
+|---|---|
+| `6a`, `6b`, `6c` | [`LABS`](lab_runner.py#L32) in `lab_runner.py` |
+| The full demo | [`run_demo`](../run_s13.sh#L78) in `run_s13.sh` |
+
+For the labs, the script changes one thing: it fills in the task IDs of this run.
+
+```text
+In the file:     ...alice to do {hello}, which is already on the board...
+On your screen:  ...alice to do task_f790f53b, which is already on the board...
+```
+
+The IDs are different in every run. Always copy the prompts from your screen, not from this page or from an earlier run.
+
+**You can also write your own prompt**, in any language. For example:
+
+```text
+Which tasks are on the board now?
+```
+
+The ready-made prompts keep the lab on its planned path and use few requests. With your own prompts, Lead may act differently from the tables above. In labs 6a, 6b and 6c, every extra question also counts toward the request limit.
 
 ### What happens after you paste a prompt
 
