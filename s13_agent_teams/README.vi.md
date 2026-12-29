@@ -492,6 +492,8 @@ Ba bài nhỏ đi qua [lab_runner.py](lab_runner.py). File này bọc bên ngoà
 - **Đếm request** và tự dừng khi chạm ngân sách của bài, phòng khi model lặp vô hạn.
 - **Thử lại** khi model quá tải.
 
+Cả ba bài và demo đầy đủ đều in log qua [demo_log.py](demo_log.py), xem [cách đọc log](#cách-đọc-log).
+
 | Bài | Số request khi chạy thử với Haiku 5.5 | Tự dừng ở |
 |---|---|---|
 | 6a | 11 | 18 |
@@ -503,6 +505,26 @@ Ba bài nhỏ đi qua [lab_runner.py](lab_runner.py). File này bọc bên ngoà
 **Cảnh báo:** agent chạy lệnh shell thật trên máy bạn. Teammate chỉ bị chặn một số lệnh nguy hiểm, các lệnh khác chạy mà không hỏi. Script dùng thư mục riêng và chặn `pip` cài vào Python hệ thống, vì khi chạy thử có lần agent đã tự cài `pytest`.
 
 **Cách chạy chung:** script in sẵn các prompt có đúng ID của task. Chép từng prompt, mỗi prompt trên **một dòng**, và chờ Lead trả lời xong mới nhập prompt tiếp theo.
+
+#### Cách đọc log
+
+Log gồm ba loại dòng. Ví dụ:
+
+```text
+  [model] alice: 1.4s, wants to use complete_task
+[hook] complete_task(['task_2822faf0'])
+      => alice asks to mark its task as done.
+  [complete] Write hello.py
+      => The task file now says completed. The runtime trusts this status, not what the agent says.
+```
+
+| Dòng | Nguồn | Ý nghĩa |
+|---|---|---|
+| `[claim]`, `[bus]`, `[wake: ...]`... | `code.py` | Sự kiện gốc của bài học. Tìm đúng chữ này trong `code.py` để thấy đoạn code sinh ra nó |
+| `=> ...` | `demo_log.py` | Giải thích sự kiện ngay phía trên bằng tiếng Anh đơn giản |
+| `[model] ...` | `demo_log.py` | Một lần gọi model: của ai, mất bao lâu, model muốn làm gì tiếp |
+
+Khi bạn nhập `q`, phần `Summary` cho biết mỗi agent gọi model bao nhiêu lần, tổng số token, và trạng thái từng task. Muốn xem log gốc, không có giải thích, thì vào một thư mục demo rồi chạy thẳng `code.py`.
 
 #### Bài 6a. Một teammate
 
@@ -557,7 +579,7 @@ Chỉ có một prompt. Sau đó quan sát:
 ./run_s13.sh
 ```
 
-Lệnh này chạy `code.py` nguyên bản: Lead tự tạo task và tự chia việc từ một yêu cầu bình thường. Mỗi lần tốn khoảng $0.02–0.03 với Haiku 5.5. Ở đây **không có** bộ đếm và không tự dừng, nên nhớ nhập `q` khi xong.
+Lead tự tạo task và tự chia việc từ một yêu cầu bình thường. Mỗi lần tốn khoảng $0.02–0.03 với Haiku 5.5. Ở đây **không có** bộ đếm và không tự dừng, nên nhớ nhập `q` khi xong.
 
 #### Khi gặp trục trặc
 
@@ -567,8 +589,8 @@ Lệnh này chạy `code.py` nguyên bản: Lead tự tạo task và tự chia v
 | `Your credit balance is too low` | Hết credit. Nạp thêm ở [trang Billing](https://platform.claude.com/spending/billing) |
 | Lỗi `404` | Sai `ANTHROPIC_BASE_URL` hoặc `MODEL_ID`, so lại với [Cấu hình model](#cấu-hình-model) |
 | `[idle] ... resuming` lặp lại với cùng một task | Model quên `complete_task`. Nhập `q` |
-| `đã dùng hết ... request của bài này` | Chạm ngân sách. Nhập `q` rồi chạy lại bài |
-| `RateLimitError, thử lại sau 5s` | Model đang quá tải. Script tự thử lại |
+| `this lab used all of its ... requests` | Chạm ngân sách. Nhập `q` rồi chạy lại bài |
+| `RateLimitError, retrying in 5s` | Model đang quá tải. Script tự thử lại |
 | Lead không gọi đúng tool | Nhập lại prompt đó |
 
 Lỗi lặp `resuming` cũng là một ví dụ hay: runtime tin vào **trạng thái task**, không tin vào lời model nói.

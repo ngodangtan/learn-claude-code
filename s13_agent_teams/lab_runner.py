@@ -1,38 +1,37 @@
 #!/usr/bin/env python3
-"""Chạy code.py của bài 13 theo ba bài có hướng dẫn: 6a, 6b, 6c.
+"""Run code.py from lesson 13 as three guided labs: 6a, 6b, 6c.
 
-code.py được giữ nguyên. File này chỉ bọc lời gọi API và tạo sẵn task:
-  - đếm request, tự dừng khi chạm ngân sách của bài (phòng model lặp vô hạn)
-  - thử lại khi model quá tải
+code.py is not modified. This file wraps the API calls and creates the tasks:
+  - counts requests and stops at the lab budget, in case the model loops forever
+  - retries when the model is overloaded
+  - explains each event through demo_log.py
 
-Thường được gọi qua ./run_s13.sh 6a | 6b | 6c
+Usually started with ./run_s13.sh 6a | 6b | 6c
 """
 
 import functools
 import importlib.util
 import os
-import re
-import runpy
 import sys
 import threading
 import time
-from pathlib import Path
 
 import anthropic
 import dotenv
 from anthropic.resources.messages import Messages
 
-LESSON = Path(__file__).resolve().with_name("code.py")
-RETRY_WAITS = (5, 15)           # giây, giữa các lần thử lại
+import demo_log
+
+RETRY_WAITS = (5, 15)           # seconds between retries
 FINISH = (" Do not use bash. After writing the file, you must call "
           "complete_task with this task's ID. Then reply with one short sentence.")
 QUIET_LEAD = (" When team events arrive, reply with one short sentence and "
               "call no tools.")
 
-# tasks: (key, subject, description, các key phải xong trước)
+# tasks: (key, subject, description, keys that must finish first)
 LABS = {
     "6a": {
-        "title": "Một teammate: đề xuất, xác nhận, làm việc, shutdown",
+        "title": "One teammate: propose, confirm, work, shut down",
         "estimate": 11, "budget": 18,
         "tasks": [("hello", "Write hello.py",
                    "Create hello.py that prints 'Hello from alice'.", [])],
@@ -42,11 +41,11 @@ LABS = {
                  "confirmation."),
             ("", "Go ahead. Call spawn_teammate once with name alice and task_id "
                  "{hello}, then end your turn." + QUIET_LEAD),
-            ("Khi thấy [complete] và [wake]:", "Shut down alice."),
+            ("After you see [complete] and [wake]:", "Shut down alice."),
         ],
     },
     "6b": {
-        "title": "Hai teammate song song, người rảnh tự nhận task thứ ba",
+        "title": "Two teammates in parallel, an idle one takes the third task",
         "estimate": 15, "budget": 24,
         "tasks": [
             ("calc", "Write calc.py",
@@ -65,7 +64,7 @@ LABS = {
         ],
     },
     "6c": {
-        "title": "Duyệt plan: bạn là người quyết định",
+        "title": "Plan approval: you decide",
         "estimate": 14, "budget": 20,
         "tasks": [("greet", "Write greet.py",
                    "Create greet.py with one function: greet(name).", [])],
@@ -73,7 +72,7 @@ LABS = {
             ("", "I confirm one teammate. Call spawn_teammate once with name alice, "
                  "task_id {greet} and require_plan true. Then end your turn. When "
                  "the plan arrives, show it to me and wait for my decision."),
-            ("Khi Lead đưa plan ra:",
+            ("After Lead shows you the plan:",
              "Approve the plan with review_plan, then end your turn." + QUIET_LEAD),
         ],
     },
@@ -85,7 +84,7 @@ class BudgetReached(RuntimeError):
 
 
 class Meter:
-    """Đếm request của Lead lẫn mọi teammate."""
+    """Counts requests from Lead and every teammate."""
 
     def __init__(self, budget: int):
         self.budget = budget
@@ -96,21 +95,16 @@ class Meter:
         with self.lock:
             if self.used >= self.budget:
                 raise BudgetReached(
-                    f"đã dùng hết {self.budget} request của bài này, nhập q để thoát")
+                    f"this lab used all of its {self.budget} requests, type q to quit")
             self.used += 1
             print(f"  [api] request {self.used}/{self.budget} ({who})")
-
-
-def caller_name(system) -> str:
-    match = re.match(r"You are '([^']+)'", system if isinstance(system, str) else "")
-    return match.group(1) if match else "Lead"
 
 
 def install_meter(meter: Meter):
     original = Messages.create
 
     def create(self, **kwargs):
-        who = caller_name(kwargs.get("system"))
+        who = demo_log.caller_name(kwargs.get("system"))
         for wait in (*RETRY_WAITS, None):
             meter.take(who)
             try:
@@ -119,7 +113,7 @@ def install_meter(meter: Meter):
                     anthropic.InternalServerError) as error:
                 if wait is None:
                     raise
-                print(f"  [api] {type(error).__name__}, thử lại sau {wait}s ({who})")
+                print(f"  [api] {type(error).__name__}, retrying in {wait}s ({who})")
                 time.sleep(wait)
 
     Messages.create = create
@@ -128,8 +122,8 @@ def install_meter(meter: Meter):
 
 
 def seed_tasks(lab: dict) -> dict[str, str]:
-    """Tạo task bằng chính các hàm của bài học, trả về key -> task ID."""
-    spec = importlib.util.spec_from_file_location("s13_seed", LESSON)
+    """Create tasks with the lesson's own functions. Returns key -> task ID."""
+    spec = importlib.util.spec_from_file_location("s13_seed", demo_log.LESSON)
     lesson = importlib.util.module_from_spec(spec)
     sys.modules["s13_seed"] = lesson
     spec.loader.exec_module(lesson)
@@ -144,33 +138,33 @@ def seed_tasks(lab: dict) -> dict[str, str]:
 
 def main() -> int:
     if len(sys.argv) != 4 or sys.argv[1] not in LABS:
-        print(f"Cách dùng: lab_runner.py {{{'|'.join(LABS)}}} <file .env> <model hoặc '' để dùng MODEL_ID>")
+        print(f"Usage: lab_runner.py {{{'|'.join(LABS)}}} <.env file> <model, or '' for MODEL_ID>")
         return 1
     name, env_file, model = sys.argv[1:]
 
     dotenv.load_dotenv(env_file, override=True)
     model = model or os.environ.get("MODEL_ID", "")
     if not model:
-        print("Chưa có MODEL_ID trong .env")
+        print("No MODEL_ID in .env")
         return 1
     os.environ["MODEL_ID"] = model
-    dotenv.load_dotenv = lambda *args, **kwargs: False  # code.py không nạp đè lại
+    dotenv.load_dotenv = lambda *args, **kwargs: False  # keep code.py from overriding it
 
     lab = LABS[name]
-    print(f"\nBài {name}. {lab['title']}\nModel: {model}\n"
-          f"Cần khoảng {lab['estimate']} request, tự dừng ở {lab['budget']}.")
+    print(f"\nLab {name}. {lab['title']}\nModel: {model}\n"
+          f"Needs about {lab['estimate']} requests, stops at {lab['budget']}.")
+    demo_log.install()
     meter = Meter(lab["budget"])
     install_meter(meter)
     ids = seed_tasks(lab)
 
-    print("\nNhập lần lượt, mỗi prompt trên một dòng:\n")
+    print("\nEnter these one at a time, each prompt on one line:\n")
     for number, (when, prompt) in enumerate(lab["steps"], 1):
         print(f"{number}. {when}".rstrip())
         print(f"{prompt.format(**ids)}\n")
-    print(f"{len(lab['steps']) + 1}. Khi mọi task đã xong: q\n")
+    print(f"{len(lab['steps']) + 1}. When all tasks are done: q\n")
 
-    runpy.run_path(str(LESSON), run_name="__main__")
-    print(f"\n[api] bài {name} đã dùng {meter.used} request")
+    demo_log.run_lesson()
     return 0
 
 
