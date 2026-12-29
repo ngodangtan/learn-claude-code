@@ -110,6 +110,7 @@ Sơ đồ gốc của khóa học: [tổng quan](images/agent-teams-overview.en.
 
 - **Lead**: agent nói chuyện với bạn, chia việc và điều phối.
 - **Teammate**: agent phụ, chạy vòng lặp riêng trong một thread riêng.
+- **WORK** và **IDLE**: hai trạng thái của teammate. WORK là đang làm việc, IDLE là đang rảnh và chờ việc, xem [IDLE là gì](#idle-là-gì).
 - **Runtime** (hay harness): phần code Python bao quanh model. Nó chạy tool, chuyển tin nhắn, giữ lock. Model không tự làm những việc này.
 - **Task**: một file JSON trong `.tasks/`, gồm:
   - `status`: `pending` → `in_progress` → `completed`
@@ -167,6 +168,40 @@ while state != "stop":
 Inbox đứng đầu vì lệnh shutdown, kết quả duyệt plan và chỉ đạo của Lead phải có tác dụng trước khi teammate nhận thêm việc. Task còn dở đứng trước task mới để không có task nào bị bỏ rơi giữa chừng.
 
 Khi teammate kết thúc mà task chưa xong, `release_teammate_assignment` trả task về `pending` để người khác nhận.
+
+#### IDLE là gì?
+
+*Idle* nghĩa là "rảnh, đang chờ". Teammate ở trạng thái IDLE đã xong việc hiện tại nhưng **vẫn còn sống**, sẵn sàng làm tiếp.
+
+Hãy hình dung một nhân viên vừa làm xong việc. Người đó không nghỉ việc, chỉ ngồi tại bàn, để ý hộp thư và bảng việc chung. Có thư hoặc có việc mới là làm ngay.
+
+| | WORK | IDLE | Đã shutdown |
+|---|---|---|---|
+| Thread | Đang chạy | Vẫn chạy, chủ yếu là ngủ chờ | Đã kết thúc |
+| Gọi model | Có, tốn token | **Không, không tốn token** | Không |
+| Nhớ việc cũ (`messages`) | Có | Có | Mất |
+| Nhận việc mới | Khi xong lượt hiện tại | Có | Không, phải tạo teammate mới |
+
+**Khi nào vào IDLE?** Khi model trả lời mà không gọi tool nào nữa. Lúc đó `work` trả về `"idle"` và teammate gửi `idle_notification` cho Lead.
+
+**Khi nào rời IDLE?** Một trong ba trường hợp:
+
+- Có tin trong inbox, ví dụ Lead giao thêm việc: quay lại WORK.
+- Có task để làm, là task của mình còn dở hoặc task mới tự nhận được: quay lại WORK.
+- Nhận `shutdown_request` hợp lệ: kết thúc hẳn.
+
+Trong log của bài 6b, alice đi qua IDLE như sau:
+
+```text
+[bus] alice -> lead: (idle_notification) Waiting for more work.    ← vào IDLE
+[idle] alice claimed task_b07f5180: Write USAGE.md                 ← tự nhận việc, quay lại WORK
+```
+
+Ba điều dễ nhầm:
+
+- **IDLE không có nghĩa là task đã xong.** Model có thể ngừng gọi tool mà quên `complete_task`. Khi đó runtime bắt nó làm tiếp, log in ra `[idle] ... resuming`.
+- **IDLE không phải shutdown.** Teammate chờ mãi cho đến khi có việc, bị yêu cầu dừng, hoặc bạn thoát chương trình.
+- **Chờ duyệt plan không hẳn là IDLE.** Teammate cũng ngồi chờ trong `wait_for_work`, nhưng trạng thái là `waiting_approval`. Nó chỉ đọc inbox, không tự nhận task mới.
 
 ### 2.3. MessageBus: hộp thư của từng agent
 
