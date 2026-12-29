@@ -3,7 +3,8 @@
 #
 #   ./run_s13.sh            full demo
 #   ./run_s13.sh 6a|6b|6c   guided labs with ready-made tasks and prompts
-#   ./run_s13.sh 3          offline exercise from README.vi.md (1-5, 7)
+#   ./run_s13.sh 3 en       offline exercise from GUIDE.md (1-5, 7)
+#   ./run_s13.sh 3          same, from the Vietnamese README.vi.md
 #   ./run_s13.sh watch      watch the task board of the latest demo
 #
 # Demos use MODEL_ID from .env. To override the model for 6a|6b|6c:
@@ -30,14 +31,15 @@ setup_venv() {
 }
 
 run_practice() {
-    local block
+    local block doc=README.vi.md
+    [ "${2:-}" = en ] && doc=GUIDE.md
     block="$(awk -v mark="<!-- practice:$1 -->" '
         $0 == mark { found = 1; next }
         found && /^```sh$/ { copy = 1; next }
         copy && /^```$/ { exit }
-        copy { print }' "$LESSON/README.vi.md")"
+        copy { print }' "$LESSON/$doc")"
     if [ -z "$block" ]; then
-        echo "Exercise $1 not found in README.vi.md" >&2
+        echo "Exercise $1 not found in $doc" >&2
         exit 1
     fi
     bash -c "$block"
@@ -105,7 +107,7 @@ watch_board() {
 case "${1:-demo}" in
     demo) setup_venv; run_demo ;;
     6a|6b|6c) setup_venv; run_lab "$1" ;;
-    [1-57]) setup_venv; run_practice "$1" ;;
+    [1-57]) setup_venv; run_practice "$@" ;;
     watch) watch_board ;;
-    *) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 1 ;;
+    *) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac

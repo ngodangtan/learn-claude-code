@@ -1,6 +1,6 @@
 # s13: Agent Teams — Đội agent và các giao thức phối hợp
 
-Tài liệu tiếng Việt, viết dựa trên [README.md](README.md) và [code.py](code.py). Đây là bản giải thích kèm thực hành, không phải bản dịch từng câu.
+Tài liệu tiếng Việt, viết dựa trên [README.md](README.md) và [code.py](code.py). Đây là bản giải thích kèm thực hành, không phải bản dịch từng câu. Bản tiếng Anh: [GUIDE.md](GUIDE.md).
 
 **Mục lục**
 
@@ -77,7 +77,7 @@ Chia việc cho nhiều agent thì nhanh hơn, nhưng sinh ra các câu hỏi m�
 |---|---|---|
 | Ai quyết định chia việc? | Lead đề xuất, người dùng xác nhận | 2.1 |
 | Agent phụ có nhớ việc cũ không? | Teammate sống lâu, có `messages` riêng | 2.2 |
-| Các agent nói chuyện thế nào? | `MessageBus`: mỗi agent một file inbox | 2.3 |
+| Các agent nói chuyện thế nào? | [`MessageBus`](code.py#L852): mỗi agent một file inbox | 2.3 |
 | Lead biết có kết quả bằng cách nào? | Runtime đánh thức Lead | 2.4 |
 | Hai agent cùng muốn một task thì sao? | Claim trong lock | 2.5 |
 | Hai agent sửa cùng một chỗ thì sao? | Worktree (tùy chọn) | 2.6 |
@@ -123,7 +123,7 @@ Tên trong ngoặc là hàm hoặc class trong `code.py`. Phần này chỉ đ�
 
 ### 2.1. Lead đề xuất, bạn xác nhận
 
-Tạo thêm agent làm tăng chi phí và thêm người có quyền sửa file. Vì vậy system prompt của Lead (`PROMPT_SECTIONS["teams"]`) yêu cầu nó đề xuất team trước và chờ bạn đồng ý rồi mới gọi `spawn_teammate`.
+Tạo thêm agent làm tăng chi phí và thêm người có quyền sửa file. Vì vậy system prompt của Lead ([`PROMPT_SECTIONS["teams"]`](code.py#L629)) yêu cầu nó đề xuất team trước và chờ bạn đồng ý rồi mới gọi [`spawn_teammate`](code.py#L1442).
 
 Đây là **quy định trong prompt**, không phải chốt chặn trong code. Model thường tuân theo nhưng không có gì bảo đảm tuyệt đối. Hãy so sánh với cổng duyệt plan ở mục 2.7, là thứ được code cưỡng chế.
 
@@ -135,7 +135,7 @@ Tạo thêm agent làm tăng chi phí và thêm người có quyền sửa file.
 | Context | Chỉ cho một việc | Giữ qua nhiều việc |
 | Giao tiếp | Trả về một kết quả | Nhận và gửi tin nhiều lần |
 
-Vòng lặp chính (`TeammateRuntime.run`), rút gọn:
+Vòng lặp chính ([`TeammateRuntime.run`](code.py#L1362)), rút gọn:
 
 ```python
 state = "continue"
@@ -145,7 +145,7 @@ while state != "stop":
     state = self.work()
 ```
 
-**Pha WORK** (`work`) xử lý inbox, gọi model một lượt, rồi trả về một trong ba trạng thái:
+**Pha WORK** ([`work`](code.py#L1277)) xử lý inbox, gọi model một lượt, rồi trả về một trong ba trạng thái:
 
 | Trả về | Khi nào |
 |---|---|
@@ -153,16 +153,16 @@ while state != "stop":
 | `"idle"` | Model không gọi tool nữa, coi như xong lượt việc |
 | `"stop"` | Nhận yêu cầu shutdown hợp lệ, hoặc gọi API bị lỗi |
 
-**Pha IDLE** (`wait_for_work`) tìm việc theo đúng thứ tự:
+**Pha IDLE** ([`wait_for_work`](code.py#L1328)) tìm việc theo đúng thứ tự:
 
 1. **Inbox** có tin thì xử lý trước.
-2. **Task của mình còn dở** thì làm tiếp (`resumable_task`).
-3. **Task sẵn sàng trên bảng việc** thì tự claim (`claim_next_task`).
-4. Không có gì thì lặp lại. Mỗi vòng chờ tin tối đa 2 giây (`IDLE_SCAN_INTERVAL`).
+2. **Task của mình còn dở** thì làm tiếp ([`resumable_task`](code.py#L1139)).
+3. **Task sẵn sàng trên bảng việc** thì tự claim ([`claim_next_task`](code.py#L1145)).
+4. Không có gì thì lặp lại. Mỗi vòng chờ tin tối đa 2 giây ([`IDLE_SCAN_INTERVAL`](code.py#L1122)).
 
 Inbox đứng đầu vì lệnh shutdown, kết quả duyệt plan và chỉ đạo của Lead phải có tác dụng trước khi teammate nhận thêm việc. Task còn dở đứng trước task mới để không có task nào bị bỏ rơi giữa chừng.
 
-Khi teammate kết thúc mà task chưa xong, `release_teammate_assignment` trả task về `pending` để người khác nhận.
+Khi teammate kết thúc mà task chưa xong, [`release_teammate_assignment`](code.py#L473) trả task về `pending` để người khác nhận.
 
 #### IDLE là gì?
 
@@ -177,7 +177,7 @@ Hãy hình dung một nhân viên vừa làm xong việc. Người đó không n
 | Nhớ việc cũ (`messages`) | Có | Có | Mất |
 | Nhận việc mới | Khi xong lượt hiện tại | Có | Không, phải tạo teammate mới |
 
-**Khi nào vào IDLE?** Khi model trả lời mà không gọi tool nào nữa. Lúc đó `work` trả về `"idle"` và teammate gửi `idle_notification` cho Lead.
+**Khi nào vào IDLE?** Khi model trả lời mà không gọi tool nào nữa. Lúc đó [`work`](code.py#L1277) trả về `"idle"` và teammate gửi `idle_notification` cho Lead.
 
 **Khi nào rời IDLE?** Một trong ba trường hợp:
 
@@ -194,9 +194,9 @@ Trong log, lúc alice vào rồi rời IDLE trông như sau:
 
 Ba điều dễ nhầm:
 
-- **IDLE không có nghĩa là task đã xong.** Model có thể ngừng gọi tool mà quên `complete_task`. Khi đó runtime bắt nó làm tiếp, log in ra `[idle] ... resuming`.
+- **IDLE không có nghĩa là task đã xong.** Model có thể ngừng gọi tool mà quên [`complete_task`](code.py#L311). Khi đó runtime bắt nó làm tiếp, log in ra `[idle] ... resuming`.
 - **IDLE không phải shutdown.** Teammate chờ mãi cho đến khi có việc, bị yêu cầu dừng, hoặc bạn thoát chương trình.
-- **Chờ duyệt plan không hẳn là IDLE.** Teammate cũng ngồi chờ trong `wait_for_work`, nhưng trạng thái là `waiting_approval`. Nó chỉ đọc inbox, không tự nhận task mới.
+- **Chờ duyệt plan không hẳn là IDLE.** Teammate cũng ngồi chờ trong [`wait_for_work`](code.py#L1328), nhưng trạng thái là `waiting_approval`. Nó chỉ đọc inbox, không tự nhận task mới.
 
 ### 2.3. MessageBus: hộp thư của từng agent
 
@@ -208,16 +208,16 @@ Lead và teammate không dùng chung `messages`, nếu không kết quả tool c
 
 | Hàm | Việc làm |
 |---|---|
-| `send` | Thêm một dòng vào inbox người nhận, rồi báo cho ai đang chờ |
-| `peek` | Xem có tin không, không lấy ra |
-| `read_inbox` | Đọc hết tin rồi **xóa file** |
-| `wait_for_messages` | Ngủ đến khi có tin hoặc hết giờ |
+| [`send`](code.py#L876) | Thêm một dòng vào inbox người nhận, rồi báo cho ai đang chờ |
+| [`peek`](code.py#L893) | Xem có tin không, không lấy ra |
+| [`read_inbox`](code.py#L889) | Đọc hết tin rồi **xóa file** |
+| [`wait_for_messages`](code.py#L898) | Ngủ đến khi có tin hoặc hết giờ |
 
-Đọc xong là xóa, nên mỗi inbox chỉ nên có một nơi đọc. Với Lead, nơi đó là `consume_lead_inbox`.
+Đọc xong là xóa, nên mỗi inbox chỉ nên có một nơi đọc. Với Lead, nơi đó là [`consume_lead_inbox`](code.py#L970).
 
 ### 2.4. Runtime đánh thức Lead
 
-Lead **không có** tool kiểu `check_inbox`. Nếu có, model sẽ phải hỏi đi hỏi lại "có tin chưa?", vừa tốn token vừa tốn thời gian. Thay vào đó, `wait_for_cli_event` cùng lúc theo dõi bàn phím của bạn và inbox của Lead:
+Lead **không có** tool kiểu `check_inbox`. Nếu có, model sẽ phải hỏi đi hỏi lại "có tin chưa?", vừa tốn token vừa tốn thời gian. Thay vào đó, [`wait_for_cli_event`](code.py#L1850) cùng lúc theo dõi bàn phím của bạn và inbox của Lead:
 
 ```text
 teammate gửi tin
@@ -238,8 +238,8 @@ Thường là 2 event vì mỗi lần xong lượt việc, teammate gửi hai ti
 
 Tìm và nhận là hai bước tách biệt:
 
-- `scan_unclaimed_tasks` chỉ **liệt kê** task `pending`, chưa có chủ và không bị chặn. Danh sách này có thể cũ ngay sau khi đọc.
-- `claim_task` mới là bước **quyết định**. Nó kiểm tra lại mọi điều kiện rồi ghi chủ mới, tất cả trong `task_store_lock`.
+- [`scan_unclaimed_tasks`](code.py#L1125) chỉ **liệt kê** task `pending`, chưa có chủ và không bị chặn. Danh sách này có thể cũ ngay sau khi đọc.
+- [`claim_task`](code.py#L281) mới là bước **quyết định**. Nó kiểm tra lại mọi điều kiện rồi ghi chủ mới, tất cả trong [`task_store_lock`](code.py#L71).
 
 Nếu không có lock, chuyện này có thể xảy ra:
 
@@ -250,25 +250,25 @@ alice ghi: owner = alice
                               bob ghi: owner = bob     ← ghi đè, cả hai cùng làm
 ```
 
-`task_store_lock` gồm hai lớp: `RLock` cho các thread trong cùng chương trình, và khóa file (`fcntl.flock`) cho các chương trình khác nhau dùng chung `.tasks/`.
+[`task_store_lock`](code.py#L71) gồm hai lớp: `RLock` cho các thread trong cùng chương trình, và khóa file (`fcntl.flock`) cho các chương trình khác nhau dùng chung `.tasks/`.
 
-Mỗi teammate chỉ được giữ một task tại một thời điểm, và chỉ chủ của task mới gọi `complete_task` được.
+Mỗi teammate chỉ được giữ một task tại một thời điểm, và chỉ chủ của task mới gọi [`complete_task`](code.py#L311) được.
 
 ### 2.6. Worktree: thư mục riêng cho một task
 
-Khi hai teammate có thể sửa cùng file, Lead gọi `create_worktree(name, task_id)`. Runtime tạo thư mục `.worktrees/<name>` trên nhánh `wt/<name>` và gắn nó vào task.
+Khi hai teammate có thể sửa cùng file, Lead gọi [`create_worktree(name, task_id)`](code.py#L489). Runtime tạo thư mục `.worktrees/<name>` trên nhánh `wt/<name>` và gắn nó vào task.
 
-Khi teammate claim task đó, `teammate_assignments` ghi lại thư mục làm việc. Từ đó `bash`, `read_file`, `write_file`, `edit_file` và `glob` của teammate chạy trong thư mục này. Teammate không cần biết gì về worktree. Chưa claim task nào thì các tool này báo lỗi.
+Khi teammate claim task đó, [`teammate_assignments`](code.py#L66) ghi lại thư mục làm việc. Từ đó `bash`, `read_file`, `write_file`, `edit_file` và `glob` của teammate chạy trong thư mục này. Teammate không cần biết gì về worktree. Chưa claim task nào thì các tool này báo lỗi.
 
 Ba điều cần nhớ:
 
 - **Không phải sandbox.** Lệnh shell vẫn chạm được tới mọi nơi mà chương trình có quyền.
 - **Không tự commit, không tự merge.** Code nằm lại ở worktree cho đến khi bạn xử lý.
-- **Model không xóa được worktree.** `remove_worktree` chỉ dành cho code của host, và từ chối nếu còn thay đổi chưa commit.
+- **Model không xóa được worktree.** [`remove_worktree`](code.py#L568) chỉ dành cho code của host, và từ chối nếu còn thay đổi chưa commit.
 
 ### 2.7. Giao thức có `request_id`
 
-Tin nhắn tự do đủ cho trao đổi thường ngày. Nhưng với "cho phép" và "tắt máy", đoán ý từ câu chữ là quá rủi ro. Hai việc này dùng tin có kiểu và mã yêu cầu, lưu trong `pending_requests`.
+Tin nhắn tự do đủ cho trao đổi thường ngày. Nhưng với "cho phép" và "tắt máy", đoán ý từ câu chữ là quá rủi ro. Hai việc này dùng tin có kiểu và mã yêu cầu, lưu trong [`pending_requests`](code.py#L934).
 
 **Shutdown** (Lead hỏi, teammate trả lời):
 
@@ -284,9 +284,9 @@ teammate  ── plan_approval_request  (req_456, plan) ──►  Lead
 teammate  ◄── plan_approval_response (req_456, duyệt?) ──  Lead
 ```
 
-`match_response` chỉ chấp nhận trả lời khi đúng mã, đúng loại, đúng người gửi và yêu cầu còn `pending`. Nhờ vậy một câu trả lời lạc hoặc lặp lại không làm đổi trạng thái.
+[`match_response`](code.py#L944) chỉ chấp nhận trả lời khi đúng mã, đúng loại, đúng người gửi và yêu cầu còn `pending`. Nhờ vậy một câu trả lời lạc hoặc lặp lại không làm đổi trạng thái.
 
-**Cổng duyệt plan** nằm ở `_run_teammate_tool`:
+**Cổng duyệt plan** nằm ở [`_run_teammate_tool`](code.py#L1038):
 
 | Trạng thái | Đọc file | `bash`, `write_file`, `edit_file` |
 |---|---|---|
@@ -298,7 +298,7 @@ teammate  ◄── plan_approval_response (req_456, duyệt?) ──  Lead
 
 ### 2.8. Lộ trình đọc code
 
-`code.py` dài khoảng 1.900 dòng, nhưng phần lõi của bài 13 chỉ nằm trong khoảng 20 hàm. Đọc theo bốn chặng dưới đây, đừng đọc từ trên xuống. Số dòng có thể lệch nếu `code.py` được cập nhật, khi đó hãy tìm theo tên hàm.
+`code.py` dài khoảng 1.900 dòng, nhưng phần lõi của bài 13 chỉ nằm trong khoảng 20 hàm. Đọc theo bốn chặng dưới đây, đừng đọc từ trên xuống. Số dòng có thể lệch nếu `code.py` được cập nhật, khi đó hãy tìm theo tên hàm. Bấm vào tên hàm hoặc biến để mở đúng dòng trong `code.py`.
 
 **Cách đọc mỗi chặng:** đọc các hàm theo số thứ tự, chú ý điều ghi ở cột cuối. Cuối chặng có một câu hỏi, hãy thử tự trả lời trước khi đọc đáp án ngay bên dưới.
 
@@ -308,33 +308,33 @@ teammate  ◄── plan_approval_response (req_456, duyệt?) ──  Lead
 
 | # | Hàm | Làm gì | Chú ý khi đọc |
 |---|---|---|---|
-| 1 | [`agent_loop`](code.py#L1796) | Vòng lặp của Lead | Giống các bài trước: gọi model, chạy tool, lặp đến khi model không gọi tool nữa. Đọc để so sánh với `work` |
+| 1 | [`agent_loop`](code.py#L1796) | Vòng lặp của Lead | Giống các bài trước: gọi model, chạy tool, lặp đến khi model không gọi tool nữa. Đọc để so sánh với [`work`](code.py#L1277) |
 | 2 | [`spawn_teammate_thread`](code.py#L1398) | Tạo teammate | Claim task **trước**, mở thread **sau**. Claim thất bại thì không có teammate nào được tạo |
 | 3 | [`TeammateRuntime.run`](code.py#L1362) | Vòng đời WORK/IDLE | Chỉ có một vòng `while` ngắn. Xem cả khối `finally`: teammate chết vì lý do gì thì task dở cũng được trả lại |
 | 4 | [`TeammateRuntime.work`](code.py#L1277) | Pha WORK, **một** lượt model | Dòng đầu tiên đọc inbox. Tìm ba chỗ `return`: `"continue"`, `"idle"`, `"stop"` |
 | 5 | [`TeammateRuntime.wait_for_work`](code.py#L1328) | Pha IDLE | Thứ tự các khối `if` chính là thứ tự ưu tiên: inbox, task còn dở, task mới |
 
-Khác biệt cốt lõi nằm giữa hàm 1 và hàm 4. `agent_loop` chạy một mạch đến hết việc. `work` chỉ chạy một lượt rồi trả quyền về cho `run`, nên teammate đọc được inbox **giữa hai lần gọi model**. Nhờ vậy nó nhận được lệnh shutdown khi đang làm dở.
+Khác biệt cốt lõi nằm giữa hàm 1 và hàm 4. [`agent_loop`](code.py#L1796) chạy một mạch đến hết việc. [`work`](code.py#L1277) chỉ chạy một lượt rồi trả quyền về cho [`run`](code.py#L1362), nên teammate đọc được inbox **giữa hai lần gọi model**. Nhờ vậy nó nhận được lệnh shutdown khi đang làm dở.
 
-**Câu hỏi:** nếu xóa `wait_for_work` và cho `run` thoát khi gặp `"idle"`, teammate sẽ giống khái niệm nào ở bài s06?
+**Câu hỏi:** nếu xóa [`wait_for_work`](code.py#L1328) và cho [`run`](code.py#L1362) thoát khi gặp `"idle"`, teammate sẽ giống khái niệm nào ở bài s06?
 
 **Trả lời:** giống **subagent**, tức là làm một việc rồi biến mất. Cụ thể sẽ mất ba thứ:
 
 - **Trí nhớ:** `messages` mất theo thread. Việc sau phải tạo teammate mới và giải thích lại từ đầu.
 - **Tự nhận việc:** không còn ai ngồi chờ, nên task vừa hết bị chặn phải đợi Lead giao.
-- **Nhận tin sau khi xong việc:** Lead nhờ sửa thêm thì `run_send_message` chỉ báo `Teammate 'alice' is not active`.
+- **Nhận tin sau khi xong việc:** Lead nhờ sửa thêm thì [`run_send_message`](code.py#L1458) chỉ báo `Teammate 'alice' is not active`.
 
-Vậy `wait_for_work` chính là phần biến một subagent thành teammate.
+Vậy [`wait_for_work`](code.py#L1328) chính là phần biến một subagent thành teammate.
 
 #### Chặng 2. Chia việc không giẫm chân nhau
 
 | # | Hàm | Làm gì | Chú ý khi đọc |
 |---|---|---|---|
-| 6 | [`claim_task`](code.py#L281) | Nhận task | Mọi lệnh kiểm tra và lệnh `save_task` đều nằm trong **cùng một** khối `with task_store_lock()`. Đó là lý do hai người không thể cùng nhận một task |
+| 6 | [`claim_task`](code.py#L281) | Nhận task | Mọi lệnh kiểm tra và lệnh [`save_task`](code.py#L205) đều nằm trong **cùng một** khối [`with task_store_lock()`](code.py#L71). Đó là lý do hai người không thể cùng nhận một task |
 | 7 | [`claim_next_task`](code.py#L1145) | Người rảnh tự tìm việc | Vòng `for` thử từng task. Task vừa thấy có thể đã bị người khác lấy, khi đó thử task kế tiếp |
 | 8 | [`complete_task`](code.py#L311) | Hoàn thành task | Kiểm tra đúng chủ, kiểm tra plan đã duyệt, rồi tìm các task vừa hết bị chặn để in `[unblocked]` |
 
-Phần cốt lõi của `claim_task`, rút gọn:
+Phần cốt lõi của [`claim_task`](code.py#L281), rút gọn:
 
 ```python
 with task_store_lock():                 # từ đây chỉ một người được vào
@@ -348,7 +348,7 @@ with task_store_lock():                 # từ đây chỉ một người đư�
     save_task(task)                     # ghi xong mới nhả lock
 ```
 
-**Câu hỏi:** `scan_unclaimed_tasks` đã lọc task `pending` rồi, vì sao `claim_task` vẫn kiểm tra lại?
+**Câu hỏi:** [`scan_unclaimed_tasks`](code.py#L1125) đã lọc task `pending` rồi, vì sao [`claim_task`](code.py#L281) vẫn kiểm tra lại?
 
 **Trả lời:** vì danh sách có thể đã cũ. Giữa lúc liệt kê và lúc nhận có một khoảng hở:
 
@@ -359,7 +359,7 @@ alice: claim_task(X)         → "Claimed ..."
 bob:   claim_task(X)         → "Task X is in_progress, cannot claim"
 ```
 
-`claim_task` đọc lại file khi **đang giữ lock**, nên bob thấy trạng thái mới nhất và bị từ chối. Nếu bỏ bước kiểm tra lại, bob sẽ ghi đè lên alice và cả hai cùng làm một việc. Bob không bị lỗi gì, vòng `for` trong `claim_next_task` chỉ thử task kế tiếp.
+[`claim_task`](code.py#L281) đọc lại file khi **đang giữ lock**, nên bob thấy trạng thái mới nhất và bị từ chối. Nếu bỏ bước kiểm tra lại, bob sẽ ghi đè lên alice và cả hai cùng làm một việc. Bob không bị lỗi gì, vòng `for` trong [`claim_next_task`](code.py#L1145) chỉ thử task kế tiếp.
 
 #### Chặng 3. Tin nhắn và đánh thức Lead
 
@@ -368,11 +368,11 @@ bob:   claim_task(X)         → "Task X is in_progress, cannot claim"
 | 9 | [`MessageBus.send`](code.py#L876) | Gửi tin | Ghi thêm một dòng JSON vào file, rồi `notify_all()` để đánh thức người đang chờ |
 | 10 | [`MessageBus.wait_for_messages`](code.py#L898) | Chờ tin | `_changed.wait(...)` là ngủ thật, không tốn CPU và không gọi model |
 | 11 | [`wait_for_cli_event`](code.py#L1850) | Chờ bạn gõ phím **hoặc** có tin cho Lead | Trả về `"user"`, `"wake"` hoặc `"quit"` |
-| 12 | [`__main__`](code.py#L1868) | Vòng lặp chính của chương trình | Nhánh `"user"` và nhánh `"wake"` khác nguồn, nhưng cuối cùng đều thêm vào `history` rồi gọi `agent_loop` |
+| 12 | [`__main__`](code.py#L1868) | Vòng lặp chính của chương trình | Nhánh `"user"` và nhánh `"wake"` khác nguồn, nhưng cuối cùng đều thêm vào `history` rồi gọi [`agent_loop`](code.py#L1796) |
 
 **Câu hỏi:** Lead không có tool `check_inbox`. Vậy dòng nào đưa kết quả của alice vào `history` của Lead?
 
-**Trả lời:** trong `__main__`, nhánh `"wake"`:
+**Trả lời:** trong [`__main__`](code.py#L1868), nhánh `"wake"`:
 
 ```python
 inbox = consume_lead_inbox()
@@ -393,24 +393,26 @@ Chặng khó nhất, nên để cuối.
 | 13 | [`_run_teammate_tool`](code.py#L1038) | Chạy tool cho teammate | Cổng duyệt plan nằm ngay đầu hàm, **trước** khi tool chạy. Bị chặn thì trả về chuỗi `Blocked: ...` cho model đọc |
 | 14 | [`match_response`](code.py#L944) | Ghép câu trả lời với yêu cầu | Bốn lệnh `if` liên tiếp: có mã này không, đúng loại không, đúng người không, còn `pending` không |
 
-Sau đó lần theo hai luồng, mỗi luồng là một chuỗi hàm gọi nối nhau:
+Sau đó lần theo hai luồng. Mỗi bảng là một chuỗi hàm gọi nối nhau, đọc từ trên xuống.
 
-```text
-Duyệt plan
-  teammate  _teammate_submit_plan   tạo request_id, đóng cổng (pending)
-  Lead      run_review_plan         ghi approved hoặc rejected, gửi trả lời
-  teammate  apply_plan_response     kiểm tra đúng mã, mở cổng nếu được duyệt
+**Duyệt plan**
 
-Tắt máy
-  Lead      run_request_shutdown    tạo request_id, gửi yêu cầu
-  teammate  apply_shutdown_request  kiểm tra yêu cầu có thật không
-  teammate  handle_inbox            gửi shutdown_response, trả về True để dừng
-  Lead      match_response          đánh dấu yêu cầu là approved
-```
+| Bước | Ai chạy | Hàm | Làm gì |
+|---|---|---|---|
+| 1 | Teammate | [`_teammate_submit_plan`](code.py#L1011) | Tạo `request_id`, đóng cổng (`pending`) |
+| 2 | Lead | [`run_review_plan`](code.py#L1492) | Ghi `approved` hoặc `rejected`, gửi trả lời |
+| 3 | Teammate | [`apply_plan_response`](code.py#L1060) | Kiểm tra đúng mã, mở cổng nếu được duyệt |
 
-Vị trí các hàm trong hai luồng: [`_teammate_submit_plan`](code.py#L1011), [`run_review_plan`](code.py#L1492), [`apply_plan_response`](code.py#L1060), [`run_request_shutdown`](code.py#L1465), [`apply_shutdown_request`](code.py#L1091), [`TeammateRuntime.handle_inbox`](code.py#L1248).
+**Tắt máy**
 
-**Câu hỏi:** Lead duyệt plan của task A, nhưng lúc đó alice đã chuyển sang task B. `run_review_plan` phát hiện bằng điều kiện nào?
+| Bước | Ai chạy | Hàm | Làm gì |
+|---|---|---|---|
+| 1 | Lead | [`run_request_shutdown`](code.py#L1465) | Tạo `request_id`, gửi yêu cầu |
+| 2 | Teammate | [`apply_shutdown_request`](code.py#L1091) | Kiểm tra yêu cầu có thật không |
+| 3 | Teammate | [`TeammateRuntime.handle_inbox`](code.py#L1248) | Gửi `shutdown_response`, trả về `True` để dừng |
+| 4 | Lead | [`match_response`](code.py#L944) | Đánh dấu yêu cầu là `approved` |
+
+**Câu hỏi:** Lead duyệt plan của task A, nhưng lúc đó alice đã chuyển sang task B. [`run_review_plan`](code.py#L1492) phát hiện bằng điều kiện nào?
 
 **Trả lời:** bằng điều kiện này:
 
@@ -421,7 +423,7 @@ if (state.work_version != work_version or state.task_id != task_id):
 
 Khi alice nộp plan, yêu cầu ghi lại hai thứ: `task_id` là task đang giữ, và `work_version` là số tăng thêm mỗi lần alice nhận hoặc trả task. Lúc duyệt, hai giá trị này được so với hiện tại. Khác một trong hai là từ chối.
 
-Trên thực tế, alice khó chuyển từ A sang B khi đang chờ duyệt: `complete_task` bị cổng chặn, còn `wait_for_work` không tự nhận task mới. Tình huống dễ gặp hơn là alice nộp plan khi **chưa giữ task nào**, rồi mới gọi `claim_task`. Lúc đó `advance_assignment_version` tăng `work_version` và đưa cổng về lại `required`. Lead duyệt plan cũ sẽ bị từ chối, và alice phải nộp plan mới cho task vừa nhận.
+Trên thực tế, alice khó chuyển từ A sang B khi đang chờ duyệt: [`complete_task`](code.py#L311) bị cổng chặn, còn [`wait_for_work`](code.py#L1328) không tự nhận task mới. Tình huống dễ gặp hơn là alice nộp plan khi **chưa giữ task nào**, rồi mới gọi [`claim_task`](code.py#L281). Lúc đó [`advance_assignment_version`](code.py#L92) tăng `work_version` và đưa cổng về lại `required`. Lead duyệt plan cũ sẽ bị từ chối, và alice phải nộp plan mới cho task vừa nhận.
 
 Điều kiện này là lớp bảo vệ cuối, để một sự chấp thuận cũ không mở cổng cho việc khác.
 
@@ -431,16 +433,16 @@ Các hàm trên dùng chung vài biến toàn cục. Gặp chúng thì tra ở �
 
 | Biến | Chứa gì |
 |---|---|
-| `active_teammates` | Tên teammate → `working`, `waiting_approval`, `idle` hoặc `stopping` |
-| `teammate_assignments` | Tên teammate → task đang giữ và thư mục làm việc |
-| `plan_gates` | Tên teammate → trạng thái cổng duyệt plan |
-| `pending_requests` | `request_id` → yêu cầu shutdown hoặc duyệt plan |
+| [`active_teammates`](code.py#L915) | Tên teammate → `working`, `waiting_approval`, `idle` hoặc `stopping` |
+| [`teammate_assignments`](code.py#L66) | Tên teammate → task đang giữ và thư mục làm việc |
+| [`plan_gates`](code.py#L916) | Tên teammate → trạng thái cổng duyệt plan |
+| [`pending_requests`](code.py#L934) | `request_id` → yêu cầu shutdown hoặc duyệt plan |
 
 #### Chưa cần đọc
 
-- **Tool cơ bản** (`run_bash`, `run_read`, `run_write`...), **hook** và **kiểm tra quyền**: đã học ở các bài trước.
-- **Khai báo tool** (`TOOLS`, `TEAMMATE_TOOLS`): chỉ là mô tả JSON, lướt qua để biết Lead và teammate có tool gì.
-- **Worktree** (`create_worktree`, `remove_worktree`): phần nâng cao. Đọc sau khi xong bốn chặng.
+- **Tool cơ bản** ([`run_bash`](code.py#L672), [`run_read`](code.py#L693), [`run_write`](code.py#L704)...), **hook** và **kiểm tra quyền**: đã học ở các bài trước.
+- **Khai báo tool** ([`TOOLS`](code.py#L1658), [`TEAMMATE_TOOLS`](code.py#L1589)): chỉ là mô tả JSON, lướt qua để biết Lead và teammate có tool gì.
+- **Worktree** ([`create_worktree`](code.py#L489), [`remove_worktree`](code.py#L568)): phần nâng cao. Đọc sau khi xong bốn chặng.
 
 ---
 
@@ -470,7 +472,7 @@ Bài 1 đến 5 và bài 7 chạy offline: không cần API key, không tốn ti
 4. **Mở hàm** được chỉ trong `code.py` và tìm đoạn sinh ra kết quả đó.
 5. **Sửa rồi chạy lại.** Bấm mở "Code của bài", sửa thẳng trong file `README.vi.md` này, lưu lại, rồi chạy đúng lệnh cũ. Script đọc code từ chính file này. Xong thì hoàn tác (Cmd+Z) và lưu lại.
 
-Các bài offline mượn hàm `load_lesson` trong `tests/` để nạp `code.py` với thư viện Anthropic giả.
+Các bài offline mượn hàm [`load_lesson`](../tests/test_agent_teams_runtime.py#L41) trong `tests/` để nạp `code.py` với thư viện Anthropic giả.
 
 ### Từ dòng log tìm về hàm
 
@@ -478,14 +480,14 @@ Khi chạy bất kỳ bài nào, thấy dòng nào thì mở hàm đó:
 
 | Dòng log | Hàm in ra |
 |---|---|
-| `[teammate] ... spawned` | `spawn_teammate_thread` |
-| `[claim]` | `claim_task` |
-| `[complete]`, `[unblocked]` | `complete_task` |
-| `[bus]` | `MessageBus.send` |
-| `[idle] ... claimed`, `[idle] ... resuming` | `TeammateRuntime.wait_for_work` |
-| `[protocol]` | `match_response` |
-| `[wake: ...]` | `__main__` |
-| `[teammate] ... finished` | `TeammateRuntime.run` |
+| `[teammate] ... spawned` | [`spawn_teammate_thread`](code.py#L1398) |
+| `[claim]` | [`claim_task`](code.py#L281) |
+| `[complete]`, `[unblocked]` | [`complete_task`](code.py#L311) |
+| `[bus]` | [`MessageBus.send`](code.py#L876) |
+| `[idle] ... claimed`, `[idle] ... resuming` | [`TeammateRuntime.wait_for_work`](code.py#L1328) |
+| `[protocol]` | [`match_response`](code.py#L944) |
+| `[wake: ...]` | [`__main__`](code.py#L1868) |
+| `[teammate] ... finished` | [`TeammateRuntime.run`](code.py#L1362) |
 
 ### Bài 1. Hai người giành một task
 
@@ -513,7 +515,7 @@ Sẵn sàng: ['tests']
 
 Có lúc bob nhanh hơn alice. Điều không đổi là luôn chỉ **một** người nhận được.
 
-**Bước 3. Mở code:** [`claim_task`](code.py#L281). Tìm dòng tạo ra chữ `cannot claim`, rồi kiểm tra nó nằm trong khối `with task_store_lock()`.
+**Bước 3. Mở code:** [`claim_task`](code.py#L281). Tìm dòng tạo ra chữ `cannot claim`, rồi kiểm tra nó nằm trong khối [`with task_store_lock()`](code.py#L71).
 
 **Bước 4. Sửa và chạy lại:** cho người không phải chủ hoàn thành task. Thêm dòng này ngay **trước** dòng `print(s.complete_task(config.id, owner))`:
 
@@ -720,7 +722,7 @@ Giữa các dòng này còn có `[hook]` và `[bus]`. Để ý: hai lần bị c
 
 **Bước 3. Mở code:** [`_run_teammate_tool`](code.py#L1038). Tìm chữ `Blocked: plan status is`, và xem nó nằm trước dòng `handler(**block.input)`.
 
-**Bước 4. Sửa và chạy lại:** đổi `approve=True` thành `approve=False`. Dòng cuối sẽ thành `rejected | write_file: Blocked: plan status is rejected`. Muốn ghi được file, teammate phải gọi `submit_plan` lần nữa và được duyệt.
+**Bước 4. Sửa và chạy lại:** đổi `approve=True` thành `approve=False`. Dòng cuối sẽ thành `rejected | write_file: Blocked: plan status is rejected`. Muốn ghi được file, teammate phải gọi [`submit_plan`](code.py#L1011) lần nữa và được duyệt.
 
 **Xong bài khi** bạn trả lời được: nếu model lờ đi lời dặn và cứ gọi `write_file`, chuyện gì xảy ra?
 
@@ -833,7 +835,7 @@ Ba bài nhỏ rồi tới demo đầy đủ, chạy bằng Claude Haiku 5.5.
 
 Ba bài nhỏ đi qua [lab_runner.py](lab_runner.py). File này bọc bên ngoài `code.py` (không sửa `code.py`) và làm thêm:
 
-- **Tạo sẵn task** với mô tả ngắn, có câu nhắc gọi `complete_task`, để bạn tập trung vào phần phối hợp.
+- **Tạo sẵn task** với mô tả ngắn, có câu nhắc gọi [`complete_task`](code.py#L311), để bạn tập trung vào phần phối hợp.
 - **Đếm request** và tự dừng khi chạm ngân sách của bài, phòng khi model lặp vô hạn.
 - **Thử lại** khi model quá tải.
 
@@ -915,7 +917,7 @@ Xem xong gõ `cd -` để quay lại repo.
 
 **Tự hỏi:** ở bước 3 bạn không nhập gì sau prompt 2, vậy ai khởi động lượt mới của Lead?
 
-**Trả lời:** runtime. `wait_for_cli_event` thấy inbox của Lead có tin nên trả về `"wake"`, và vòng lặp chính chạy một lượt Lead mới. Dòng `[wake: ...]` chính là lúc đó.
+**Trả lời:** runtime. [`wait_for_cli_event`](code.py#L1850) thấy inbox của Lead có tin nên trả về `"wake"`, và vòng lặp chính chạy một lượt Lead mới. Dòng `[wake: ...]` chính là lúc đó.
 
 #### Bài 6b. Hai teammate song song
 
@@ -1011,14 +1013,14 @@ Nếu báo `Ran 0 tests`, xem tên file test trong kết quả `ls` rồi chạy
 | Lỗi `401` | Key sai hoặc đã bị xóa. Kiểm tra `ANTHROPIC_API_KEY` |
 | `Your credit balance is too low` | Hết credit. Nạp thêm ở [trang Billing](https://platform.claude.com/spending/billing) |
 | Lỗi `404` | Sai `ANTHROPIC_BASE_URL` hoặc `MODEL_ID`, so lại với [Cấu hình model](#cấu-hình-model) |
-| `[idle] ... resuming` lặp lại với cùng một task | Model quên `complete_task`. Nhập `q` |
+| `[idle] ... resuming` lặp lại với cùng một task | Model quên [`complete_task`](code.py#L311). Nhập `q` |
 | `this lab used all of its ... requests` | Chạm ngân sách. Nhập `q` rồi chạy lại bài |
 | `RateLimitError, retrying in 5s` | Model đang quá tải. Script tự thử lại |
 | Lead không gọi đúng tool | Nhập lại prompt đó |
 
 Lỗi lặp `resuming` cũng là một ví dụ hay: runtime tin vào **trạng thái task**, không tin vào lời model nói.
 
-**Muốn thử model khác** cho 6a, 6b hoặc 6c thì đặt biến `MODEL`, không cần sửa `.env`. Ví dụ Sonnet 5.6, giá mỗi token gấp 20 lần Haiku:
+**Muốn thử model khác** cho 6a, 6b hoặc 6c thì đặt biến [`MODEL`](code.py#L53), không cần sửa `.env`. Ví dụ Sonnet 5.6, giá mỗi token gấp 20 lần Haiku:
 
 ```sh
 MODEL=claude-sonnet-5-6 ./run_s13.sh 6a
@@ -1044,15 +1046,15 @@ MODEL=claude-sonnet-5-6 ./run_s13.sh 6a
 
 Đây là tình huống model nói xong lượt nhưng chưa hoàn thành task.
 
-**Bước 3. Mở code của test:** trong `tests/test_agent_teams_runtime.py`, tìm `test_idle_teammate_resumes_owned_task`. Đọc phần chuẩn bị ở đầu và các lệnh `assert` ở cuối.
+**Bước 3. Mở code của test:** trong `tests/test_agent_teams_runtime.py`, tìm [`test_idle_teammate_resumes_owned_task`](../tests/test_agent_teams_runtime.py#L1564). Đọc phần chuẩn bị ở đầu và các lệnh `assert` ở cuối.
 
 **Bước 4. Chạy thêm ba test khác**, mỗi test ứng với một mục đã học:
 
 | Tên test | Nói về |
 |---|---|
-| `test_idle_claim_is_atomic_across_teammates` | Hai người rảnh cùng giành một task (2.5) |
-| `test_plan_approval_cannot_cross_assignment_boundary` | Plan cũ không mở cổng cho việc khác (2.7) |
-| `test_shutdown_response_must_come_from_requested_teammate` | Chỉ đúng người mới trả lời được yêu cầu shutdown (2.7) |
+| [`test_idle_claim_is_atomic_across_teammates`](../tests/test_agent_teams_runtime.py#L1495) | Hai người rảnh cùng giành một task (2.5) |
+| [`test_plan_approval_cannot_cross_assignment_boundary`](../tests/test_agent_teams_runtime.py#L1827) | Plan cũ không mở cổng cho việc khác (2.7) |
+| [`test_shutdown_response_must_come_from_requested_teammate`](../tests/test_agent_teams_runtime.py#L1000) | Chỉ đúng người mới trả lời được yêu cầu shutdown (2.7) |
 
 Thay tên test vào cuối lệnh này:
 
@@ -1075,10 +1077,10 @@ Thay tên test vào cuối lệnh này:
 ## Phần 4. Lỗi hay gặp
 
 **Lead định tạo teammate thứ hai nhưng bị báo `Blocked by` hoặc `cannot claim`.**
-`spawn_teammate` với một task đang bị chặn sẽ thất bại. Đến khi task được mở khóa, teammate đang rảnh thường nhận mất trước khi Lead kịp tạo người mới. Đây là hành vi đúng thiết kế. Muốn thấy hai người chạy song song thì phải có ít nhất hai task độc lập, như ở bài 6b.
+[`spawn_teammate`](code.py#L1442) với một task đang bị chặn sẽ thất bại. Đến khi task được mở khóa, teammate đang rảnh thường nhận mất trước khi Lead kịp tạo người mới. Đây là hành vi đúng thiết kế. Muốn thấy hai người chạy song song thì phải có ít nhất hai task độc lập, như ở bài 6b.
 
 **Lead bảo teammate dừng nhưng nó vẫn làm tiếp task.**
-Tin nhắn thường không thu hồi task. Teammate vẫn là chủ, nên khi IDLE nó sẽ làm tiếp phần còn dở. Muốn dừng hẳn thì dùng `request_shutdown`, khi đó task dở được trả về bảng việc.
+Tin nhắn thường không thu hồi task. Teammate vẫn là chủ, nên khi IDLE nó sẽ làm tiếp phần còn dở. Muốn dừng hẳn thì dùng [`request_shutdown`](code.py#L1465), khi đó task dở được trả về bảng việc.
 
 **Dán prompt nhiều dòng thì chạy sai.**
 Mỗi dòng bị coi là một yêu cầu riêng, và các dòng sau bị kẹt đến lần Enter kế tiếp. Hãy viết prompt trên một dòng.
@@ -1138,6 +1140,6 @@ Không. Nó chỉ tách thư mục và nhánh git. Lệnh shell vẫn chạm đ�
 
 1. Thêm tool `broadcast` để Lead gửi một tin cho mọi teammate.
 2. Cho teammate thử lại vài lần khi API lỗi, thay vì dừng ngay.
-3. Thêm trường `priority` cho Task và cho `claim_next_task` ưu tiên task quan trọng hơn.
+3. Thêm trường `priority` cho Task và cho [`claim_next_task`](code.py#L1145) ưu tiên task quan trọng hơn.
 
 **Tiếp theo:** [s14 — MCP](../s14_mcp_plugin/README.md), kết nối tool từ dịch vụ bên ngoài.
