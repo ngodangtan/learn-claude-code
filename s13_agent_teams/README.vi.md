@@ -59,12 +59,7 @@ Lệnh này mở demo đầy đủ. Script [run_s13.sh](../run_s13.sh) tự cài
 | `./run_s13.sh 6c` | Bạn duyệt plan trước khi teammate được ghi file | Có |
 | `./run_s13.sh watch` | Xem bảng việc của lần demo mới nhất | Không |
 
-**Thứ tự học gợi ý:**
-
-1. Chạy `./run_s13.sh 3` để thấy trọn vòng đời teammate, rồi đọc mục 2.2.
-2. Chạy bài `1`, `2`, `4`, `5`. Mỗi bài ghi sẵn mục lý thuyết cần đọc. Muốn đọc code thì theo [lộ trình đọc hàm](#28-lộ-trình-đọc-code).
-3. Chạy `6a`, `6b`, `6c` với hai terminal cạnh nhau: một bên chạy bài trước, rồi bên kia chạy `./run_s13.sh watch`. Task sẽ chuyển từ `pending` sang `in_progress` rồi `completed`.
-4. Chạy `./run_s13.sh` để xem demo đầy đủ.
+**Bắt đầu từ đâu?** Chạy `./run_s13.sh 3`, rồi làm theo [danh sách từng bước ở Phần 3](#làm-theo-thứ-tự-nào).
 
 Các thư mục trong `~/s13-demos/` không tự xóa, hãy dọn khi không cần nữa.
 
@@ -124,7 +119,7 @@ Sơ đồ gốc của khóa học: [tổng quan](images/agent-teams-overview.en.
 
 ## Phần 2. Giải thích từng cơ chế
 
-Tên trong ngoặc là hàm hoặc class trong `code.py`. Tìm nhanh bằng `grep -n "def claim_task" s13_agent_teams/code.py`.
+Tên trong ngoặc là hàm hoặc class trong `code.py`. Phần này chỉ để đọc hiểu, các bước chạy nằm ở [Phần 3](#phần-3-thực-hành).
 
 ### 2.1. Lead đề xuất, bạn xác nhận
 
@@ -190,7 +185,7 @@ Hãy hình dung một nhân viên vừa làm xong việc. Người đó không n
 - Có task để làm, là task của mình còn dở hoặc task mới tự nhận được: quay lại WORK.
 - Nhận `shutdown_request` hợp lệ: kết thúc hẳn.
 
-Trong log của bài 6b, alice đi qua IDLE như sau:
+Trong log, lúc alice vào rồi rời IDLE trông như sau:
 
 ```text
 [bus] alice -> lead: (idle_notification) Waiting for more work.    ← vào IDLE
@@ -305,11 +300,11 @@ teammate  ◄── plan_approval_response (req_456, duyệt?) ──  Lead
 
 `code.py` dài khoảng 1.900 dòng, nhưng phần lõi của bài 13 chỉ nằm trong khoảng 20 hàm. Đọc theo bốn chặng dưới đây, đừng đọc từ trên xuống. Số dòng có thể lệch nếu `code.py` được cập nhật, khi đó hãy tìm theo tên hàm.
 
-**Cách đọc mỗi chặng:** chạy bài thực hành trước để thấy kết quả, đọc hàm để biết vì sao, rồi tự trả lời câu hỏi cuối chặng.
+**Cách đọc mỗi chặng:** đọc các hàm theo số thứ tự, chú ý điều ghi ở cột cuối. Cuối chặng có một câu hỏi, hãy thử tự trả lời trước khi đọc đáp án ngay bên dưới.
 
 #### Chặng 1. Teammate sống như thế nào
 
-Đây là chặng quan trọng nhất. Chạy `./run_s13.sh 3` trước.
+Đây là chặng quan trọng nhất.
 
 | # | Hàm | Làm gì | Chú ý khi đọc |
 |---|---|---|---|
@@ -321,11 +316,17 @@ teammate  ◄── plan_approval_response (req_456, duyệt?) ──  Lead
 
 Khác biệt cốt lõi nằm giữa hàm 1 và hàm 4. `agent_loop` chạy một mạch đến hết việc. `work` chỉ chạy một lượt rồi trả quyền về cho `run`, nên teammate đọc được inbox **giữa hai lần gọi model**. Nhờ vậy nó nhận được lệnh shutdown khi đang làm dở.
 
-**Câu hỏi:** nếu xóa `wait_for_work` và cho `run` thoát khi gặp `"idle"`, teammate sẽ giống thứ gì ở bài 6?
+**Câu hỏi:** nếu xóa `wait_for_work` và cho `run` thoát khi gặp `"idle"`, teammate sẽ giống khái niệm nào ở bài s06?
+
+**Trả lời:** giống **subagent**, tức là làm một việc rồi biến mất. Cụ thể sẽ mất ba thứ:
+
+- **Trí nhớ:** `messages` mất theo thread. Việc sau phải tạo teammate mới và giải thích lại từ đầu.
+- **Tự nhận việc:** không còn ai ngồi chờ, nên task vừa hết bị chặn phải đợi Lead giao.
+- **Nhận tin sau khi xong việc:** Lead nhờ sửa thêm thì `run_send_message` chỉ báo `Teammate 'alice' is not active`.
+
+Vậy `wait_for_work` chính là phần biến một subagent thành teammate.
 
 #### Chặng 2. Chia việc không giẫm chân nhau
-
-Chạy `./run_s13.sh 1` trước.
 
 | # | Hàm | Làm gì | Chú ý khi đọc |
 |---|---|---|---|
@@ -349,9 +350,18 @@ with task_store_lock():                 # từ đây chỉ một người đư�
 
 **Câu hỏi:** `scan_unclaimed_tasks` đã lọc task `pending` rồi, vì sao `claim_task` vẫn kiểm tra lại?
 
-#### Chặng 3. Tin nhắn và đánh thức Lead
+**Trả lời:** vì danh sách có thể đã cũ. Giữa lúc liệt kê và lúc nhận có một khoảng hở:
 
-Chạy `./run_s13.sh 2` trước.
+```text
+alice: scan_unclaimed_tasks  → thấy task X đang pending
+bob:   scan_unclaimed_tasks  → cũng thấy task X đang pending
+alice: claim_task(X)         → "Claimed ..."
+bob:   claim_task(X)         → "Task X is in_progress, cannot claim"
+```
+
+`claim_task` đọc lại file khi **đang giữ lock**, nên bob thấy trạng thái mới nhất và bị từ chối. Nếu bỏ bước kiểm tra lại, bob sẽ ghi đè lên alice và cả hai cùng làm một việc. Bob không bị lỗi gì, vòng `for` trong `claim_next_task` chỉ thử task kế tiếp.
+
+#### Chặng 3. Tin nhắn và đánh thức Lead
 
 | # | Hàm | Làm gì | Chú ý khi đọc |
 |---|---|---|---|
@@ -362,9 +372,21 @@ Chạy `./run_s13.sh 2` trước.
 
 **Câu hỏi:** Lead không có tool `check_inbox`. Vậy dòng nào đưa kết quả của alice vào `history` của Lead?
 
+**Trả lời:** trong `__main__`, nhánh `"wake"`:
+
+```python
+inbox = consume_lead_inbox()
+history.append({
+    "role": "user",
+    "content": format_team_events(inbox),
+})
+```
+
+Kết quả của alice được thêm vào với `"role": "user"`, giống như một tin nhắn bạn vừa gõ. Chỉ khác là nó bắt đầu bằng `[Team events]`. Với model, đây là một lượt hội thoại bình thường. Việc theo dõi hộp thư do runtime làm, model không phải hỏi.
+
 #### Chặng 4. Xin phép và tắt máy
 
-Khó nhất, để cuối. Chạy `./run_s13.sh 4` trước.
+Chặng khó nhất, nên để cuối.
 
 | # | Hàm | Làm gì | Chú ý khi đọc |
 |---|---|---|---|
@@ -390,6 +412,19 @@ Vị trí các hàm trong hai luồng: [`_teammate_submit_plan`](code.py#L1011),
 
 **Câu hỏi:** Lead duyệt plan của task A, nhưng lúc đó alice đã chuyển sang task B. `run_review_plan` phát hiện bằng điều kiện nào?
 
+**Trả lời:** bằng điều kiện này:
+
+```python
+if (state.work_version != work_version or state.task_id != task_id):
+    return f"Request {request_id} belongs to an earlier assignment"
+```
+
+Khi alice nộp plan, yêu cầu ghi lại hai thứ: `task_id` là task đang giữ, và `work_version` là số tăng thêm mỗi lần alice nhận hoặc trả task. Lúc duyệt, hai giá trị này được so với hiện tại. Khác một trong hai là từ chối.
+
+Trên thực tế, alice khó chuyển từ A sang B khi đang chờ duyệt: `complete_task` bị cổng chặn, còn `wait_for_work` không tự nhận task mới. Tình huống dễ gặp hơn là alice nộp plan khi **chưa giữ task nào**, rồi mới gọi `claim_task`. Lúc đó `advance_assignment_version` tăng `work_version` và đưa cổng về lại `required`. Lead duyệt plan cũ sẽ bị từ chối, và alice phải nộp plan mới cho task vừa nhận.
+
+Điều kiện này là lớp bảo vệ cuối, để một sự chấp thuận cũ không mở cổng cho việc khác.
+
 #### Bốn biến cần biết
 
 Các hàm trên dùng chung vài biến toàn cục. Gặp chúng thì tra ở đây:
@@ -401,9 +436,45 @@ Các hàm trên dùng chung vài biến toàn cục. Gặp chúng thì tra ở �
 | `plan_gates` | Tên teammate → trạng thái cổng duyệt plan |
 | `pending_requests` | `request_id` → yêu cầu shutdown hoặc duyệt plan |
 
-#### Từ dòng log tìm về hàm
+#### Chưa cần đọc
 
-Khi chạy demo, thấy dòng nào thì mở hàm đó:
+- **Tool cơ bản** (`run_bash`, `run_read`, `run_write`...), **hook** và **kiểm tra quyền**: đã học ở các bài trước.
+- **Khai báo tool** (`TOOLS`, `TEAMMATE_TOOLS`): chỉ là mô tả JSON, lướt qua để biết Lead và teammate có tool gì.
+- **Worktree** (`create_worktree`, `remove_worktree`): phần nâng cao. Đọc sau khi xong bốn chặng.
+
+---
+
+## Phần 3. Thực hành
+
+Bài 1 đến 5 và bài 7 chạy offline: không cần API key, không tốn tiền, dữ liệu nằm trong thư mục tạm. Bài 6 dùng Claude Haiku 5.5 nên cần `.env` và tốn một ít credit.
+
+### Làm theo thứ tự nào?
+
+Đọc xong Phần 2 rồi làm lần lượt danh sách này, xong bài nào thì đánh dấu bài đó. Trong ngoặc là chặng của [lộ trình đọc code](#28-lộ-trình-đọc-code) nên xem lại trước khi làm:
+
+- [ ] `./run_s13.sh 3`: [vòng đời teammate](#bài-3-trọn-vòng-đời-một-teammate), quan trọng nhất nên làm đầu tiên (chặng 1)
+- [ ] `./run_s13.sh 1`: [hai người giành một task](#bài-1-hai-người-giành-một-task) (chặng 2)
+- [ ] `./run_s13.sh 2`: [hộp thư](#bài-2-mở-hộp-thư-ra-xem) (chặng 3)
+- [ ] `./run_s13.sh 4`: [cổng duyệt plan](#bài-4-cổng-duyệt-plan) (chặng 4)
+- [ ] `./run_s13.sh 6a`: [một teammate với model thật](#bài-6a-một-teammate)
+- [ ] `./run_s13.sh 6b`: [hai teammate song song](#bài-6b-hai-teammate-song-song)
+- [ ] `./run_s13.sh 6c`: [bạn duyệt plan](#bài-6c-duyệt-plan)
+- [ ] `./run_s13.sh`: [demo đầy đủ](#demo-đầy-đủ)
+- [ ] `./run_s13.sh 5` và `7`: [worktree](#bài-5-worktree) và [đọc test](#bài-7-đọc-test), phần nâng cao
+
+### Mỗi bài offline làm thế nào?
+
+1. **Mở terminal** và vào thư mục gốc của repo, nơi có file `run_s13.sh`. Gõ `ls run_s13.sh` để kiểm tra, thấy tên file là đúng chỗ.
+2. **Chạy lệnh** của bài. Lần đầu script tự cài thư viện nên hơi lâu.
+3. **So kết quả** với phần "Bạn sẽ thấy". Mã như `task_e24d7916` hay `req_357989` là ngẫu nhiên, của bạn sẽ khác.
+4. **Mở hàm** được chỉ trong `code.py` và tìm đoạn sinh ra kết quả đó.
+5. **Sửa rồi chạy lại.** Bấm mở "Code của bài", sửa thẳng trong file `README.vi.md` này, lưu lại, rồi chạy đúng lệnh cũ. Script đọc code từ chính file này. Xong thì hoàn tác (Cmd+Z) và lưu lại.
+
+Các bài offline mượn hàm `load_lesson` trong `tests/` để nạp `code.py` với thư viện Anthropic giả.
+
+### Từ dòng log tìm về hàm
+
+Khi chạy bất kỳ bài nào, thấy dòng nào thì mở hàm đó:
 
 | Dòng log | Hàm in ra |
 |---|---|
@@ -416,46 +487,46 @@ Khi chạy demo, thấy dòng nào thì mở hàm đó:
 | `[wake: ...]` | `__main__` |
 | `[teammate] ... finished` | `TeammateRuntime.run` |
 
-#### Chưa cần đọc
-
-- **Tool cơ bản** (`run_bash`, `run_read`, `run_write`...), **hook** và **kiểm tra quyền**: đã học ở các bài trước.
-- **Khai báo tool** (`TOOLS`, `TEAMMATE_TOOLS`): chỉ là mô tả JSON, lướt qua để biết Lead và teammate có tool gì.
-- **Worktree** (`create_worktree`, `remove_worktree`): phần nâng cao. Đọc sau khi xong bốn chặng, cùng với [bài 5](#bài-5-worktree).
-
-<details>
-<summary>Đáp án bốn câu hỏi</summary>
-
-1. Giống subagent của bài 6: làm một việc rồi biến mất, không giữ được context cho việc sau.
-2. Vì giữa lúc liệt kê và lúc nhận, người khác có thể đã lấy task. Chỉ kiểm tra trong lock mới đáng tin.
-3. Trong `__main__`, nhánh `"wake"`: `history.append(...)` với nội dung từ `format_team_events(inbox)`.
-4. `state.work_version != work_version or state.task_id != task_id`. Yêu cầu ghi lại task và số phiên lúc nộp plan, khác với hiện tại thì bị từ chối.
-
-</details>
-
----
-
-## Phần 3. Thực hành
-
-Bài 1 đến 5 và bài 7 chạy offline: không cần API key, không tốn tiền, dữ liệu nằm trong thư mục tạm. Bài 6 dùng Claude Haiku 5.5 nên cần `.env` và tốn một ít credit.
-
-### Chuẩn bị
-
-Cách nhanh nhất là `./run_s13.sh <số bài>`, script lo luôn phần cài đặt. Các bước dưới đây dành cho khi bạn muốn tự chạy hoặc sửa code trong bài.
-
-Đứng ở thư mục gốc của repo. Nếu chưa có `.venv`:
-
-```sh
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-```
-
-Nên dùng bản Python phát hành chính thức, tránh bản alpha. Các bài dưới đây đã được chạy thử với Python 3.14.
-
-Các bài offline mượn hàm `load_lesson` trong `tests/` để nạp `code.py` với thư viện Anthropic giả.
-
 ### Bài 1. Hai người giành một task
 
 **Mục tiêu:** thấy claim an toàn và `blockedBy` hoạt động (mục 2.5).
+
+**Bước 1. Chạy**
+
+```sh
+./run_s13.sh 1
+```
+
+**Bước 2. Bạn sẽ thấy**
+
+```text
+Sẵn sàng: ['config']                                      ← tests còn bị chặn nên không có ở đây
+  [claim] config -> in_progress (owner: alice)
+alice -> Claimed task_e24d7916 (config)                   ← alice nhận được
+bob -> Task task_e24d7916 is in_progress, cannot claim    ← bob đến sau, bị từ chối
+  [complete] config
+  [unblocked] tests                                       ← config xong, tests được mở
+Completed task_e24d7916 (config)
+Unblocked: tests
+Sẵn sàng: ['tests']
+```
+
+Có lúc bob nhanh hơn alice. Điều không đổi là luôn chỉ **một** người nhận được.
+
+**Bước 3. Mở code:** [`claim_task`](code.py#L281). Tìm dòng tạo ra chữ `cannot claim`, rồi kiểm tra nó nằm trong khối `with task_store_lock()`.
+
+**Bước 4. Sửa và chạy lại:** cho người không phải chủ hoàn thành task. Thêm dòng này ngay **trước** dòng `print(s.complete_task(config.id, owner))`:
+
+```python
+print("carol ->", s.complete_task(config.id, "carol"))
+```
+
+Bạn sẽ thấy `carol -> Task ... is owned by alice, not carol; cannot complete`.
+
+**Xong bài khi** bạn trả lời được: vì sao bob không ghi đè lên alice?
+
+<details>
+<summary>Code của bài</summary>
 
 <!-- practice:1 -->
 ```sh
@@ -483,17 +554,44 @@ print("Sẵn sàng:", [t.subject for t in s.scan_unclaimed_tasks()])
 E
 ```
 
-**Quan sát:**
-
-- Lúc đầu chỉ `config` sẵn sàng.
-- Đúng một người nhận được `Claimed`, người kia bị từ chối.
-- `config` xong thì `tests` được mở khóa.
-
-**Thử thêm:** cho người không phải chủ gọi `complete_task` và đọc thông báo lỗi.
+</details>
 
 ### Bài 2. Mở hộp thư ra xem
 
 **Mục tiêu:** hiểu đọc là xóa, và chờ tin không cần hỏi liên tục (mục 2.3, 2.4).
+
+**Bước 1. Chạy**
+
+```sh
+./run_s13.sh 2
+```
+
+**Bước 2. Bạn sẽ thấy**
+
+```text
+  [bus] alice -> lead: (result) Config done
+  [bus] alice -> lead: (idle_notification) Waiting for more work.
+File inbox:                                               ← chỉ là file text, mỗi dòng một JSON
+{"from": "alice", "to": "lead", "content": "Config done", "type": "result", ...}
+{"from": "alice", "to": "lead", "content": "Waiting for more work.", "type": "idle_notification", ...}
+
+Lead sẽ thấy:                                             ← đoạn chữ thật sự gửi cho model
+[Team events]
+[result] alice: Config done
+[idle_notification] alice: Waiting for more work.
+Còn tin không? False                                      ← đọc xong là file bị xóa
+  [bus] lead -> alice: (message) New work
+alice thức dậy sau 0.5 giây, không phải 5                 ← có tin là dậy ngay
+```
+
+**Bước 3. Mở code:** [`MessageBus.send`](code.py#L876) và [`MessageBus.wait_for_messages`](code.py#L898). Tìm cặp `notify_all()` và `_changed.wait(...)`: một bên gọi dậy, một bên ngủ chờ.
+
+**Bước 4. Sửa và chạy lại:** đổi `threading.Timer(0.5,` thành `threading.Timer(3,`. Dòng cuối sẽ thành `alice thức dậy sau 3.0 giây`. Alice dậy theo lúc tin đến, không theo lịch cố định.
+
+**Xong bài khi** bạn trả lời được: vì sao mỗi inbox chỉ nên có một nơi đọc?
+
+<details>
+<summary>Code của bài</summary>
 
 <!-- practice:2 -->
 ```sh
@@ -517,15 +615,50 @@ print(f"alice thức dậy sau {time.monotonic() - start:.1f} giây, không ph�
 E
 ```
 
-**Quan sát:**
-
-- Inbox chỉ là file text, mỗi dòng một JSON.
-- Đọc xong, `peek` trả về `False`.
-- `alice` thức dậy ngay khi có tin, không chờ hết 5 giây.
+</details>
 
 ### Bài 3. Trọn vòng đời một teammate
 
 **Mục tiêu:** thấy `WORK → IDLE → tự nhận việc → shutdown` (mục 2.2). Đây là bài quan trọng nhất.
+
+**Bước 1. Chạy** (mất khoảng 5 giây)
+
+```sh
+./run_s13.sh 3
+```
+
+**Bước 2. Bạn sẽ thấy**
+
+```text
+  [claim] config -> in_progress (owner: alice)            ← WORK: nhận việc đầu tiên
+  [teammate] alice spawned as dev
+[hook] complete_task(['task_9b245b7b'])
+  [complete] config
+  [bus] alice -> lead: (result) Done.
+  [bus] alice -> lead: (idle_notification) Waiting for more work.
+--- alice: {'alice': 'idle'} | thêm task mới, ...         ← IDLE: rảnh nhưng chưa thoát
+  [claim] docs -> in_progress (owner: alice)
+  [idle] alice claimed task_2ce4a628: docs                ← tự nhận, không ai giao
+[hook] complete_task(['task_2ce4a628'])
+  [complete] docs
+  [bus] alice -> lead: (result) Done.
+  [bus] alice -> lead: (idle_notification) Waiting for more work.
+--- yêu cầu shutdown
+  [bus] lead -> alice: (shutdown_request) ...
+  [bus] alice -> lead: (shutdown_response) ...            ← trả lời trước rồi mới dừng
+  [teammate] alice finished
+  [protocol] req_357989 -> approved
+--- còn sống: {}                                          ← không còn ai
+```
+
+**Bước 3. Mở code:** đọc [`TeammateRuntime.run`](code.py#L1362), rồi [`TeammateRuntime.work`](code.py#L1277), rồi [`TeammateRuntime.wait_for_work`](code.py#L1328). Với mỗi dòng log ở trên, thử chỉ ra hàm nào in nó. Đáp án ở bảng [từ dòng log tìm về hàm](#từ-dòng-log-tìm-về-hàm).
+
+**Bước 4. Sửa và chạy lại:** thêm dấu `#` trước dòng `s.create_task("docs")`. Đoán trước kết quả rồi mới chạy. Bạn sẽ thấy bốn dòng về `docs` và hai dòng `[bus]` theo sau biến mất: alice ngồi IDLE cho đến khi bị yêu cầu shutdown.
+
+**Xong bài khi** bạn trả lời được: vì sao alice không thoát sau khi xong `config`?
+
+<details>
+<summary>Code của bài</summary>
 
 <!-- practice:3 -->
 ```sh
@@ -561,17 +694,38 @@ print("--- còn sống:", s.active_teammates)
 E
 ```
 
-**Quan sát:**
-
-- Xong `config`, alice ở trạng thái `idle` chứ không thoát.
-- Không ai giao `docs` nhưng alice tự nhận: `[idle] alice claimed ...`.
-- Alice trả lời `shutdown_response` rồi mới dừng.
-
-**Thử thêm:** bỏ dòng `s.create_task("docs")` và đoán trước output khác ở đâu.
+</details>
 
 ### Bài 4. Cổng duyệt plan
 
 **Mục tiêu:** thấy code chặn thật, không chỉ nhắc trong prompt (mục 2.7).
+
+**Bước 1. Chạy**
+
+```sh
+./run_s13.sh 4
+```
+
+**Bước 2. Bạn sẽ thấy** (cột bên trái là trạng thái cổng)
+
+```text
+ required | write_file: Blocked: plan status is required. ...   ← chưa nộp plan: chặn
+  pending | submit_plan: Plan submitted (req_832651). ...
+  pending | write_file: Blocked: plan status is pending. ...    ← đang chờ duyệt: vẫn chặn
+Plan approved (req_832651)
+ approved | write_file: Wrote 5 bytes to calc.py                ← đã duyệt: ghi được
+```
+
+Giữa các dòng này còn có `[hook]` và `[bus]`. Để ý: hai lần bị chặn **không** có dòng `[hook] write_file`, vì tool chưa hề chạy.
+
+**Bước 3. Mở code:** [`_run_teammate_tool`](code.py#L1038). Tìm chữ `Blocked: plan status is`, và xem nó nằm trước dòng `handler(**block.input)`.
+
+**Bước 4. Sửa và chạy lại:** đổi `approve=True` thành `approve=False`. Dòng cuối sẽ thành `rejected | write_file: Blocked: plan status is rejected`. Muốn ghi được file, teammate phải gọi `submit_plan` lần nữa và được duyệt.
+
+**Xong bài khi** bạn trả lời được: nếu model lờ đi lời dặn và cứ gọi `write_file`, chuyện gì xảy ra?
+
+<details>
+<summary>Code của bài</summary>
 
 <!-- practice:4 -->
 ```sh
@@ -603,13 +757,41 @@ call("write_file", path="calc.py", content="x = 1")
 E
 ```
 
-**Quan sát:** cùng một lệnh `write_file` bị chặn hai lần, chỉ chạy được sau khi plan được duyệt.
-
-**Thử thêm:** đổi `approve=True` thành `approve=False`. Teammate phải làm gì để được ghi file?
+</details>
 
 ### Bài 5. Worktree
 
 **Mục tiêu:** thấy task quyết định thư mục làm việc (mục 2.6).
+
+**Bước 1. Chạy**
+
+```sh
+./run_s13.sh 5
+```
+
+**Bước 2. Bạn sẽ thấy**
+
+```text
+Worktree 'auth' created at .../.worktrees/auth for task task_c239f810
+  [claim] auth -> in_progress (owner: bob)
+Wrote 10 bytes to auth.py
+Ở thư mục gốc? False
+Ở worktree?    True                                       ← bob ghi bình thường, file nằm ở worktree
+1. Error: Worktree 'auth' is bound to active task ...     ← task chưa xong, không cho xóa
+  [complete] auth
+2. Error: Worktree 'auth' has 1 uncommitted change(s) ... ← còn file chưa commit, không cho xóa
+  [worktree] removed: auth; branch retained
+3. Worktree 'auth' removed; branch 'wt/auth' retained     ← ép xóa: mất auth.py, nhánh vẫn còn
+```
+
+**Bước 3. Mở code:** [`assignment_cwd`](code.py#L434) (chọn thư mục theo task) và [`remove_worktree`](code.py#L568) (các điều kiện từ chối xóa).
+
+**Bước 4. Sửa và chạy lại:** thêm dấu `#` trước dòng `print(s.create_worktree("auth", task.id))`. Lần này `Ở thư mục gốc?` là `True`: không có worktree thì mọi teammate ghi chung một chỗ. Ba lần xóa đều báo `is not registered with Git`, vì không có gì để xóa.
+
+**Xong bài khi** bạn trả lời được: hai teammate cùng sửa `auth.py` thì worktree giúp được gì?
+
+<details>
+<summary>Code của bài</summary>
 
 <!-- practice:5 -->
 ```sh
@@ -643,11 +825,7 @@ print(git("branch"))
 E
 ```
 
-**Quan sát:**
-
-- `bob` ghi `auth.py` như bình thường, nhưng file nằm trong worktree.
-- Lần xóa 1 bị từ chối vì task chưa xong, lần 2 vì còn file chưa commit.
-- Lần 3 xóa được thư mục, nhưng nhánh `wt/auth` vẫn còn. File `auth.py` chưa commit thì mất hẳn.
+</details>
 
 ### Bài 6. Cả đội với model thật
 
@@ -659,19 +837,22 @@ Ba bài nhỏ đi qua [lab_runner.py](lab_runner.py). File này bọc bên ngoà
 - **Đếm request** và tự dừng khi chạm ngân sách của bài, phòng khi model lặp vô hạn.
 - **Thử lại** khi model quá tải.
 
-Cả ba bài và demo đầy đủ đều in log qua [demo_log.py](demo_log.py), xem [cách đọc log](#cách-đọc-log).
-
 | Bài | Số request khi chạy thử với Haiku 5.5 | Tự dừng ở |
 |---|---|---|
 | 6a | 11 | 18 |
 | 6b | 15 | 24 |
-| 6c | 14 | 20 |
-
-**Chuẩn bị:** file `.env` như ở mục [Cấu hình model](#cấu-hình-model).
+| 6c | 14, hoặc 16 nếu từ chối plan một lần | 20 |
 
 **Cảnh báo:** agent chạy lệnh shell thật trên máy bạn. Teammate chỉ bị chặn một số lệnh nguy hiểm, các lệnh khác chạy mà không hỏi. Script dùng thư mục riêng và chặn `pip` cài vào Python hệ thống, vì khi chạy thử có lần agent đã tự cài `pytest`.
 
-**Cách chạy chung:** script in sẵn các prompt có đúng ID của task. Chép từng prompt, mỗi prompt trên **một dòng**, và chờ Lead trả lời xong mới nhập prompt tiếp theo.
+#### Chuẩn bị cho mọi bài 6
+
+1. **Kiểm tra `.env`** đã có key, xem [Cấu hình model](#cấu-hình-model).
+2. **Mở hai terminal cạnh nhau**, cả hai đều vào thư mục gốc của repo.
+   - Terminal 1 để chạy bài và nhập prompt.
+   - Terminal 2 để xem bảng việc. Chạy bài ở terminal 1 **trước**, rồi mới gõ ở terminal 2: `./run_s13.sh watch`. Thoát bằng Ctrl+C.
+3. **Chép prompt từ terminal 1.** Script in sẵn các prompt có đúng mã task của lần chạy đó, nên đừng chép từ tài liệu này. Mỗi prompt phải nằm trên **một dòng**. Dán xong bấm Enter.
+4. **Biết khi nào nhập tiếp:** teammate chạy nền nên log vẫn hiện ra sau dấu `s13 >>`. Đợi log **đứng yên vài giây** rồi hãy nhập prompt sau.
 
 #### Cách đọc log
 
@@ -695,58 +876,133 @@ Khi bạn nhập `q`, phần `Summary` cho biết mỗi agent gọi model bao nh
 
 #### Bài 6a. Một teammate
 
+**Mục tiêu:** đi hết một vòng đời với model thật (mục 2.1, 2.2, 2.4).
+
+**Bước 1.** Terminal 1:
+
 ```sh
 ./run_s13.sh 6a
 ```
 
-**Mục tiêu:** đi hết một vòng đời với model thật (mục 2.1, 2.2, 2.4).
+Đợi đến khi thấy `s13 >>`. Terminal 2: `./run_s13.sh watch`, sẽ thấy task `Write hello.py` đang `pending`.
 
-| Bước | Bạn nhập | Cần thấy |
-|---|---|---|
-| 1 | Prompt 1 | Lead đề xuất rồi **dừng lại**, chưa có `[teammate] ... spawned` |
-| 2 | Prompt 2 (`Go ahead...`) | `[claim]` rồi `[teammate] alice spawned`, sau đó `[complete]` |
-| 3 | Không nhập gì | `[bus] alice -> lead: (result)`, `(idle_notification)`, rồi `[wake: ...]` |
-| 4 | Prompt 3 (`Shut down alice.`) | `(shutdown_request)`, `(shutdown_response)`, `[protocol] ... approved` |
+**Bước 2.** Dán prompt 1 (`I want one teammate named alice...`). Lead đề xuất rồi **dừng lại chờ bạn**. Kiểm tra: chưa có dòng `[teammate] alice spawned`.
 
-**Tự hỏi:** ở bước 3 bạn không nhập gì, vậy ai khởi động lượt mới của Lead?
+**Bước 3.** Dán prompt 2 (`Go ahead...`), rồi **không gõ gì nữa** và nhìn log chạy. Các dòng chính, theo thứ tự:
+
+```text
+[claim] Write hello.py -> in_progress (owner: alice)
+[teammate] alice spawned as ...
+[complete] Write hello.py
+[bus] alice -> lead: (result) ...
+[bus] alice -> lead: (idle_notification) ...
+[wake: 2 team event(s) -> new turn]
+```
+
+Terminal 2 lúc này chuyển sang `in_progress` rồi `completed`.
+
+**Bước 4.** Dán prompt 3 (`Shut down alice.`). Bạn sẽ thấy `(shutdown_request)`, `(shutdown_response)`, `[teammate] alice finished`, `[protocol] ... -> approved`, và cuối cùng là `[all teammates shut down]`.
+
+**Bước 5.** Gõ `q`. Phần `Summary` hiện ra, task phải là `completed (alice)`.
+
+**Bước 6.** Xem file alice vừa viết. Lệnh này mở thư mục demo mới nhất:
+
+```sh
+cd "$(ls -d ~/s13-demos/*/ | tail -1)" && ls && cat hello.py
+```
+
+Xem xong gõ `cd -` để quay lại repo.
+
+**Tự hỏi:** ở bước 3 bạn không nhập gì sau prompt 2, vậy ai khởi động lượt mới của Lead?
+
+**Trả lời:** runtime. `wait_for_cli_event` thấy inbox của Lead có tin nên trả về `"wake"`, và vòng lặp chính chạy một lượt Lead mới. Dòng `[wake: ...]` chính là lúc đó.
 
 #### Bài 6b. Hai teammate song song
+
+**Mục tiêu:** thấy việc chạy song song và tự nhận việc (mục 2.2, 2.5).
+
+**Bước 1.** Terminal 1:
 
 ```sh
 ./run_s13.sh 6b
 ```
 
-**Mục tiêu:** thấy việc chạy song song và tự nhận việc (mục 2.2, 2.5). Bảng việc có sẵn ba task: `calc.py`, `convert.py`, và `USAGE.md` phải chờ cả hai.
+Terminal 2: `./run_s13.sh watch`. Có sẵn ba task `pending`: `calc.py`, `convert.py`, và `USAGE.md` phải chờ hai task kia.
 
-Chỉ có một prompt. Sau đó quan sát:
+**Bước 2.** Dán prompt 1, prompt duy nhất của bài này. Sau đó không gõ gì và chờ khoảng 20 giây.
 
-1. Hai dòng `[claim]` cho alice và bob, request của hai người xen kẽ nhau.
-2. Khi cả hai file xong: `[unblocked] Write USAGE.md`.
-3. Không ai giao, một người vẫn nhận: `[idle] ... claimed ...: Write USAGE.md`.
+**Bước 3.** Tìm trong log, theo thứ tự:
+
+1. Hai dòng `[claim]`, một của alice và một của bob.
+2. Các dòng `[model] alice` và `[model] bob` **xen kẽ nhau**: hai người đang làm cùng lúc.
+3. `[unblocked] Write USAGE.md`: cả hai file đã xong.
+4. `[idle] alice claimed ...: Write USAGE.md` (hoặc bob): không ai giao mà vẫn có người nhận.
+5. `[complete] Write USAGE.md`.
+
+**Bước 4.** Khi terminal 2 hiện cả ba task `completed`, gõ `q` ở terminal 1. `Summary` cho biết ai làm task nào.
 
 **Tự hỏi:** chạy lại lần nữa, người nhận `USAGE.md` có giống lần trước không? Vì sao?
 
+**Trả lời:** không chắc. Mỗi teammate rảnh sẽ dò bảng việc sau mỗi 2 giây, tính từ lúc người đó bắt đầu rảnh. Ai dò trúng trước sau khi task được mở thì nhận được, nên phụ thuộc vào tốc độ model của lần chạy đó. Lock bảo đảm chỉ một người nhận.
+
 #### Bài 6c. Duyệt plan
+
+**Mục tiêu:** thấy cổng duyệt plan với model thật (mục 2.7).
+
+**Bước 1.** Terminal 1:
 
 ```sh
 ./run_s13.sh 6c
 ```
 
-**Mục tiêu:** thấy cổng duyệt plan với model thật (mục 2.7).
+**Bước 2.** Dán prompt 1 (`I confirm one teammate...`). Chờ đến khi có `(plan_approval_request)`, `[wake: ...]`, rồi Lead viết plan ra cho bạn đọc.
 
-1. Nhập prompt 1. Alice gửi `(plan_approval_request)`, Lead đưa plan cho bạn xem.
-2. Kiểm tra thư mục demo: **chưa có** `greet.py`.
-3. Nhập prompt 2 để duyệt. Lúc này mới có `(plan_approval_response)` và `write_file`.
+**Bước 3.** **Khoan duyệt.** Ở terminal 2, kiểm tra file chưa được tạo:
 
-**Thử thêm:** ở bước 3, nhập `Reject the plan with review_plan. Feedback: add a docstring.` rồi xem alice nộp plan mới. Cách này tốn thêm khoảng 4 request.
+```sh
+ls "$(ls -d ~/s13-demos/*/ | tail -1)"
+```
+
+Chỉ có `README.md`, chưa có `greet.py`. Cổng đang đóng.
+
+**Bước 4.** Dán prompt 2 (`Approve the plan...`). Lúc này mới có `(plan_approval_response) Plan approved.`, rồi `write_file` và `[complete]`.
+
+**Bước 5.** Chạy lại lệnh `ls` ở bước 3, giờ đã có `greet.py`. Gõ `q` ở terminal 1.
+
+**Bước 6. Chạy lại và từ chối plan.** Chạy `./run_s13.sh 6c` lần nữa. Ở bước 4, dán dòng này thay cho prompt 2:
+
+```text
+Reject the plan with review_plan. Feedback: add a docstring. Then end your turn. When the new plan arrives, show it to me and wait for my decision.
+```
+
+Alice nộp plan mới có thêm docstring. Lúc này mới dán prompt 2 để duyệt.
 
 #### Demo đầy đủ
+
+**Mục tiêu:** xem Lead tự tạo task và tự chia việc từ một yêu cầu bình thường. Mỗi lần tốn khoảng $0.02–0.03 với Haiku 5.5. Ở đây **không có** bộ đếm và không tự dừng, nên nhớ gõ `q` khi xong.
+
+**Bước 1.** Terminal 1:
 
 ```sh
 ./run_s13.sh
 ```
 
-Lead tự tạo task và tự chia việc từ một yêu cầu bình thường. Mỗi lần tốn khoảng $0.02–0.03 với Haiku 5.5. Ở đây **không có** bộ đếm và không tự dừng, nên nhớ nhập `q` khi xong.
+**Bước 2.** Dán prompt 1. Lead có hai cách phản ứng, cả hai đều bình thường:
+
+- **Dừng lại hỏi bạn:** nhập `Go ahead.`
+- **Làm luôn:** prompt 1 đã nói rõ team hai người, nên Lead có thể coi đó là đồng ý. Khi đó bỏ qua `Go ahead.`
+
+**Bước 3.** Chờ một đến hai phút và tìm: ba dòng `[create]`, dòng `[update]` (task cuối phải chờ hai task đầu), hai dòng `[teammate] ... spawned`, `[unblocked]`, `[idle] ... claimed`. Tên teammate do Lead tự đặt.
+
+**Bước 4.** Nếu chưa thấy `[all teammates shut down]` thì nhập `Shut down all teammates.` Đôi khi Lead tự cho team nghỉ khi hết việc.
+
+**Bước 5.** Gõ `q`, rồi chạy thử test mà các agent đã viết:
+
+```sh
+cd "$(ls -d ~/s13-demos/*/ | tail -1)" && ls && python3 -m unittest
+```
+
+Nếu báo `Ran 0 tests`, xem tên file test trong kết quả `ls` rồi chạy `python3 -m unittest <tên file>`. Gõ `cd -` để quay lại repo.
 
 #### Khi gặp trục trặc
 
@@ -770,18 +1026,49 @@ MODEL=claude-sonnet-5-6 ./run_s13.sh 6a
 
 ### Bài 7. Đọc test
 
-File `tests/test_agent_teams_runtime.py` mô tả rất rõ các tình huống khó. Chạy riêng một test bằng `-k`:
+**Mục tiêu:** dùng test để hiểu các tình huống khó.
+
+**Bước 1. Chạy** một test. Log in ra là của chính tình huống đó:
+
+```sh
+./run_s13.sh 7
+```
+
+**Bước 2. Bạn sẽ thấy** `OK`, và các dòng này:
+
+```text
+[bus] alice -> lead: (result) Work is not complete yet.
+[bus] alice -> lead: (idle_notification) Waiting for more work.
+[idle] alice resuming task_b1e20ba7: Finish the report    ← chưa complete_task nên bị gọi làm tiếp
+```
+
+Đây là tình huống model nói xong lượt nhưng chưa hoàn thành task.
+
+**Bước 3. Mở code của test:** trong `tests/test_agent_teams_runtime.py`, tìm `test_idle_teammate_resumes_owned_task`. Đọc phần chuẩn bị ở đầu và các lệnh `assert` ở cuối.
+
+**Bước 4. Chạy thêm ba test khác**, mỗi test ứng với một mục đã học:
+
+| Tên test | Nói về |
+|---|---|
+| `test_idle_claim_is_atomic_across_teammates` | Hai người rảnh cùng giành một task (2.5) |
+| `test_plan_approval_cannot_cross_assignment_boundary` | Plan cũ không mở cổng cho việc khác (2.7) |
+| `test_shutdown_response_must_come_from_requested_teammate` | Chỉ đúng người mới trả lời được yêu cầu shutdown (2.7) |
+
+Thay tên test vào cuối lệnh này:
+
+```sh
+.venv/bin/python -m unittest tests.test_agent_teams_runtime -k test_idle_claim_is_atomic_across_teammates
+```
+
+<details>
+<summary>Lệnh mà script chạy</summary>
 
 <!-- practice:7 -->
 ```sh
 .venv/bin/python -m unittest tests.test_agent_teams_runtime -k test_idle_teammate_resumes_owned_task
 ```
 
-Nên đọc thêm:
-
-- `test_idle_claim_is_atomic_across_teammates`
-- `test_plan_approval_cannot_cross_assignment_boundary`
-- `test_shutdown_response_must_come_from_requested_teammate`
+</details>
 
 ---
 
