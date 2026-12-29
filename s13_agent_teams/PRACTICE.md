@@ -13,7 +13,17 @@ There are two groups:
 
 **The script never types a prompt for you.** In the labs it only *prints* the prompts. You copy one, paste it after `s13 >>`, and press Enter. In the offline exercises there is nothing to type at all. See [Where do the prompts come from?](#where-do-the-prompts-come-from)
 
-In the tables below, `task_xxxx` stands for the real task ID that the script prints on your screen.
+**You can copy the prompts below exactly as they are.** They name each task by its title, such as "Write hello.py", and Lead looks up the ID with `list_tasks`. The prompts on your screen say the same thing with the ID already filled in, such as `task_f5fc6589`. Both work, so use whichever you like.
+
+The labs use these real tasks:
+
+| Lab | Task title | What the teammate must do | Waits for |
+|---|---|---|---|
+| `6a` | Write hello.py | Create `hello.py` that prints `Hello from alice` | Nothing |
+| `6b` | Write calc.py | Create `calc.py` with `add(a, b)` and `subtract(a, b)` | Nothing |
+| `6b` | Write convert.py | Create `convert.py` with `km_to_miles(km)` | Nothing |
+| `6b` | Write USAGE.md | Read both files, then write one example for each function | Write calc.py, Write convert.py |
+| `6c` | Write greet.py | Create `greet.py` with `greet(name)` | Nothing |
 
 ### `./run_s13.sh 6a`: one teammate
 
@@ -22,12 +32,12 @@ In the tables below, `task_xxxx` stands for the real task ID that the script pri
 **Prompt 1. You paste:**
 
 ```text
-I want one teammate named alice to do task_xxxx, which is already on the board. Propose this in two sentences and wait for my confirmation.
+I want one teammate named alice to do the task "Write hello.py", which is already on the board. Propose this in two sentences and wait for my confirmation.
 ```
 
 | Who | What happens | Log line |
 |---|---|---|
-| Lead | Reads the task from the board | `[hook] get_task(...)` |
+| Lead | Finds the task on the board | `[hook] list_tasks(...)` |
 | Lead | Answers with a short proposal and stops | `[hook] Stop` |
 
 Nothing has been created yet. alice does not exist. Lead is waiting for you.
@@ -35,7 +45,7 @@ Nothing has been created yet. alice does not exist. Lead is waiting for you.
 **Prompt 2. You paste:**
 
 ```text
-Go ahead. Call spawn_teammate once with name alice and task_id task_xxxx, then end your turn. When team events arrive, reply with one short sentence and call no tools.
+Go ahead. Call spawn_teammate once with name alice and the ID of the task "Write hello.py", then end your turn. When team events arrive, reply with one short sentence and call no tools.
 ```
 
 | Who | What happens | Log line |
@@ -72,11 +82,12 @@ Shut down alice.
 **Prompt 1, the only one. You paste:**
 
 ```text
-I confirm a team of two. In one response call spawn_teammate twice: alice with task_id task_xxxx, and bob with task_id task_yyyy. Then end your turn. Do not assign task_zzzz: an idle teammate will claim it. When team events arrive, reply with one short sentence and call no tools.
+I confirm a team of two. First call list_tasks to get the task IDs. Then, in one response, call spawn_teammate twice: alice with the task "Write calc.py", and bob with the task "Write convert.py". Then end your turn. Do not assign "Write USAGE.md": an idle teammate will claim it. When team events arrive, reply with one short sentence and call no tools.
 ```
 
 | Who | What happens | Log line |
 |---|---|---|
+| Lead | Looks up the task IDs | `[hook] list_tasks(...)` |
 | Lead | Creates alice for calc.py and bob for convert.py | two `[claim]`, two `[teammate] ... spawned` |
 | alice and bob | Write their files **at the same time** | their `[model]` and `[hook]` lines are mixed |
 | Whoever finishes second | Completes the last blocker, so USAGE.md opens | `[unblocked] Write USAGE.md` |
@@ -93,11 +104,12 @@ You type nothing after prompt 1. When all three tasks are `completed`, **type** 
 **Prompt 1. You paste:**
 
 ```text
-I confirm one teammate. Call spawn_teammate once with name alice, task_id task_xxxx and require_plan true. Then end your turn. When the plan arrives, show it to me and wait for my decision.
+I confirm one teammate. First call list_tasks to get the task ID. Then call spawn_teammate once with name alice, the task "Write greet.py" and require_plan true. Then end your turn. When the plan arrives, show it to me and wait for my decision.
 ```
 
 | Who | What happens | Log line |
 |---|---|---|
+| Lead | Looks up the task ID | `[hook] list_tasks(...)` |
 | Lead | Creates alice with the rule "plan first" | `[teammate] alice spawned` |
 | alice | Writes a plan and sends it. She cannot write files yet | `[bus] ... (plan_approval_request)` |
 | Runtime | Wakes Lead | `[wake: ...]` |
@@ -266,7 +278,7 @@ In the file:     ...alice to do {hello}, which is already on the board...
 On your screen:  ...alice to do task_f790f53b, which is already on the board...
 ```
 
-The IDs are different in every run. Always copy the prompts from your screen, not from this page or from an earlier run.
+The IDs are different in every run, so never reuse an ID from an earlier run. Copy the prompt from your screen, or use the prompts [on this page](#each-command-step-by-step), which use task titles instead of IDs.
 
 **You can also write your own prompt**, in any language. For example:
 
